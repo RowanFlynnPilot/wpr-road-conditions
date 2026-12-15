@@ -1,22 +1,32 @@
 """Fetch 511WI + NWS data and write public/data/conditions.json.
 
 Usage (from the repo root):  python -m scraper.fetch
-Requires the WI511_KEY environment variable. Any failure exits non-zero.
+Requires the WI511_KEY environment variable. A failure in a required source
+(511WI roads, events, cameras; NWS alerts) exits non-zero. Optional sources
+(forecasts, observation, roadside sensors, message signs, storm severity) are
+logged and left out.
 """
 import json
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import requests
 
 from .build import build
+from .config import STOPS, WAUSAU, WSSI_LAYERS
 
 OUTPUT = Path(__file__).resolve().parent.parent / "public" / "data" / "conditions.json"
 WI511 = "https://511wi.gov/api"
-NWS_ALERTS = "https://api.weather.gov/alerts/active?area=WI"
+NWS = "https://api.weather.gov"
+NWS_ALERTS = f"{NWS}/alerts/active?area=WI"
 USER_AGENT = "wpr-road-conditions (Wausau Pilot & Review, editor@wausaupilotandreview.com)"
 TIMEOUT = 30
+
+
+IEM_RWIS = "https://mesonet.agron.iastate.edu/api/1/currents.json?network=WI_RWIS"
+WSSI = "https://mapservices.weather.noaa.gov/vector/rest/services/outlooks/wpc_wssi/MapServer"
 
 
 def get(url: str, params: dict | None = None):
@@ -25,20 +35,77 @@ def get(url: str, params: dict | None = None):
     return response.json()
 
 
+def optional(name: str, fetch):
+    """Run one optional fetch. A failure is logged and the page goes without that
+    piece; it never stops the road data from publishing. One retry, because
+    api.weather.gov returns the odd 5xx."""
+    for attempt in (1, 2):
+        try:
+            return fetch()
+        except Exception as error:  # noqa: BLE001 - any failure means "leave it out"
+            if attempt == 2:
+                print(f"::warning::Optional source {name} failed: {error!r}")
+            else:
+                time.sleep(2)
+    return None
+
+
+def fetch_extras(key: dict) -> dict:
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        grids = dict(zip(
+            (stop.grid for stop in STOPS),
+            pool.map(
+                lambda stop: optional(f"forecast {stop.name}", lambda: get(f"{NWS}/gridpoints/{stop.grid}")),
+                STOPS,
+            ),
+        ))
+    wssi = {
+        day: optional(f"WSSI day {day}", lambda layer=layer: get(f"{WSSI}/{layer}/query", {
+            "geometry": f"{WAUSAU.lon},{WAUSAU.lat}", "geometryType": "esriGeometryPoint",
+            "inSR": 4326, "spatialRel": "esriSpatialRelIntersects",
+            "outFields": "impact", "returnGeometry": "false", "f": "json",
+        }))
+        for day, layer in WSSI_LAYERS.items()
+    }
+    return {
+        "grids": {grid: data for grid, data in grids.items() if data},
+        "observation": optional("Wausau observation", lambda: get(f"{NWS}/stations/KAUW/observations/latest")),
+        "rwis": optional("roadside sensors", lambda: get(IEM_RWIS)),
+        "signs": optional("message signs", lambda: get(f"{WI511}/v2/get/messagesigns", key)),
+        "wssi": wssi if all(wssi.values()) else None,
+    }
+
+
+def build_safely(required: dict, extras: dict, now: int) -> dict:
+    """Build with every optional source that builds on its own. One with an
+    unexpected shape is logged and dropped rather than costing the run."""
+    build(**required, now=now)  # the required sources alone must build
+    good = {}
+    for name, value in extras.items():
+        try:
+            build(**required, now=now, extras={name: value})
+            good[name] = value
+        except Exception as error:  # noqa: BLE001
+            print(f"::warning::Optional source {name} dropped: {error!r}")
+    return build(**required, now=now, extras=good)
+
+
 def main() -> None:
     key = {"key": os.environ["WI511_KEY"], "format": "json"}
-    data = build(
-        winter=get(f"{WI511}/v3/get/winterroads", key),
-        events=get(f"{WI511}/v2/get/event", key),
-        cameras=get(f"{WI511}/v2/get/cameras", key),
-        nws=get(NWS_ALERTS),
-        now=int(time.time()),
-    )
+    required = {
+        "winter": get(f"{WI511}/v3/get/winterroads", key),
+        "events": get(f"{WI511}/v2/get/event", key),
+        "cameras": get(f"{WI511}/v2/get/cameras", key),
+        "nws": get(NWS_ALERTS),
+    }
+    data = build_safely(required, fetch_extras(key), now=int(time.time()))
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
     print(
         f"Wrote {OUTPUT}: {len(data['segments'])} segments, {len(data['events'])} events, "
-        f"{len(data['cameras'])} cameras, {len(data['alerts'])} alerts"
+        f"{len(data['cameras'])} cameras, {len(data['alerts'])} alerts, "
+        f"{len(data['outlook'] or [])} outlook hours, {len(data['stations'])} sensors, "
+        f"{len(data['signs'])} signs"
     )
 
 

@@ -1,4 +1,4 @@
-import type { Condition, RoadEvent } from "./types";
+import type { Area, Condition, Hour, RoadEvent, Wx } from "./types";
 
 // Worst first. Colors follow 511 Wisconsin's own map legend so readers see one system.
 export const CONDITION_ORDER: Condition[] = [
@@ -53,4 +53,130 @@ export function ago(unixSeconds: number, nowMs: number): string {
   const hours = Math.round(minutes / 60);
   if (hours < 48) return `${hours} hr ago`;
   return `${Math.round(hours / 24)} days ago`;
+}
+
+// --- Formatting -------------------------------------------------------------
+
+const TZ = "America/Chicago";
+const CLOCK = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: TZ });
+const HOUR = new Intl.DateTimeFormat("en-US", { hour: "numeric", timeZone: TZ });
+const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: TZ });
+const DAY_KEY = new Intl.DateTimeFormat("en-CA", { timeZone: TZ });
+
+const ap = (text: string) => text.replace("AM", "a.m.").replace("PM", "p.m.");
+
+/** "4:14 p.m." */
+export const clock = (unix: number) => ap(CLOCK.format(unix * 1000));
+/** "4 p.m." */
+export const hourLabel = (unix: number) => ap(HOUR.format(unix * 1000));
+export const weekday = (unix: number) => WEEKDAY.format(unix * 1000);
+export const dayKey = (unix: number) => DAY_KEY.format(unix * 1000);
+
+/** "6 p.m." today, "6 a.m. Wednesday" otherwise. */
+export function when(unix: number, nowMs: number): string {
+  const sameDay = dayKey(unix) === dayKey(nowMs / 1000);
+  return sameDay ? hourLabel(unix) : `${hourLabel(unix)} ${weekday(unix)}`;
+}
+
+const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+export const compass = (degrees: number) => COMPASS[Math.round(degrees / 45) % 8];
+
+/** Snowfall the way a forecaster says it: "a dusting", "about 1 inch", "5.2 inches". */
+export function snowAmount(inches: number): string {
+  if (inches < 0.1) return "no snow";
+  if (inches < 0.5) return "a dusting";
+  if (inches < 1.5) return "about 1 inch";
+  return `${inches.toFixed(inches < 10 ? 1 : 0).replace(/\.0$/, "")} inches`;
+}
+
+/** Short form for a chip: "—", "<½″", "5.2″". */
+export function snowShort(inches: number): string {
+  if (inches < 0.1) return "0″";
+  if (inches < 0.5) return "<½″";
+  return `${inches.toFixed(inches < 10 ? 1 : 0).replace(/\.0$/, "")}″`;
+}
+
+export const WX_LABEL: Record<Wx, string> = {
+  clear: "Clear",
+  partly: "Partly cloudy",
+  cloudy: "Cloudy",
+  snow: "Snow",
+  rain: "Rain",
+  mix: "Wintry mix",
+  ice: "Freezing rain",
+  fog: "Fog",
+};
+
+// --- The headline -----------------------------------------------------------
+
+const list = (items: string[]) =>
+  items.length < 3 ? items.join(" and ") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+const ROUTE_NAME: Record<string, string> = {
+  county: "Marathon County",
+  south: "I-39 south",
+  north: "US 51 north",
+  west: "WIS 29 west",
+  east: "WIS 29 east",
+  "fox-valley": "US 10",
+};
+export const routeName = (id: string) => ROUTE_NAME[id] ?? id;
+
+export interface Verdict {
+  level: "good" | "caution" | "bad" | "severe";
+  headline: string;
+  detail: string;
+}
+
+/** One sentence that answers the page's question, from the worst thing on it. */
+export function verdict(areas: Area[], events: RoadEvent[], outlook: Hour[] | null, nowMs: number): Verdict {
+  const withWorst = (c: Condition) => areas.filter((a) => a.worst === c).map((a) => routeName(a.id));
+  const tna = withWorst("Travel Not Advised");
+  const covered = withWorst("Completely Covered");
+  const partly = withWorst("Partially Covered");
+  const urgent = events.filter(isUrgent);
+  const closures = urgent.filter((e) => e.fullClosure).length;
+  const crashes = urgent.length - closures;
+
+  let level: Verdict["level"] = "good";
+  let headline = "Highways are in good winter driving condition.";
+  if (tna.length) {
+    level = "severe";
+    headline = `Travel is not advised on parts of ${list(tna)}.`;
+  } else if (covered.length) {
+    level = "bad";
+    headline = `Snow covers parts of ${list(covered)}.`;
+  } else if (partly.length) {
+    level = "caution";
+    headline = `Slippery stretches on ${list(partly)}.`;
+  } else if (urgent.length) {
+    level = "caution";
+    headline = "Roads are in good shape, with trouble spots.";
+  }
+
+  const parts: string[] = [];
+  if (tna.length && covered.length) parts.push(`Snow covers parts of ${list(covered)}.`);
+  if ((tna.length || covered.length) && partly.length) parts.push(`Slippery stretches on ${list(partly)}.`);
+  if (closures) parts.push(`${closures} road ${closures === 1 ? "closure" : "closures"} reported.`);
+  if (crashes) parts.push(`${crashes} ${crashes === 1 ? "crash or incident" : "crashes or incidents"} reported.`);
+  if (outlook) {
+    const next = outlook.slice(0, 24);
+    const snow = next.reduce((sum, h) => sum + h.snow, 0);
+    const ice = next.reduce((sum, h) => sum + h.ice, 0);
+    const first = next.find((h) => h.snow >= 0.05 || h.ice > 0);
+    if (ice >= 0.01) {
+      parts.push("Freezing rain is in the Wausau forecast for the next 24 hours.");
+    } else if (snow >= 0.1 && first) {
+      const started = first.t * 1000 <= nowMs;
+      const amount = snowAmount(snow);
+      parts.push(
+        started
+          ? `${amount.charAt(0).toUpperCase()}${amount.slice(1)} more snow expected in Wausau over the next 24 hours.`
+          : `Snow is forecast in Wausau from about ${when(first.t, nowMs)}: ${amount} in 24 hours.`,
+      );
+    } else if (level === "good") {
+      parts.push("No snow in the Wausau forecast for the next 24 hours.");
+    }
+  }
+  return { level, headline, detail: parts.join(" ") };
 }

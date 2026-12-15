@@ -7,7 +7,9 @@ travel corridors out of Wausau. Embedded in WordPress by iframe.
 
 ```
 scraper/fetch.py (GitHub Actions, every 10 min)
-  -> 511WI winter roads + events + cameras, NWS active alerts
+  -> required: 511WI winter roads + events + cameras, NWS active alerts
+  -> optional: NWS forecast grids (15 towns), Wausau airport observation, NWS storm severity
+     index, roadside sensors (Iowa Environmental Mesonet), 511WI message signs
   -> scraper/build.py filters to coverage and summarizes each area (county + routes)
   -> public/data/conditions.json (gitignored, never committed)
   -> vite build -> GitHub Pages -> WordPress iframe
@@ -17,15 +19,26 @@ One workflow (`.github/workflows/deploy.yml`) fetches, builds and deploys on eve
 never committed. If the fetch or build raises, the run fails, the last good deploy stays live, and
 the page shows its own "more than 30 minutes old" warning. There is no cached fallback.
 
+That fail-fast rule covers the four required sources only. Each optional source is fetched through
+`fetch.optional` (one retry, then a `::warning::` and `None`) and checked by `fetch.build_safely`; a
+missing or malformed one becomes `null`/`[]` in the JSON and the page hides that piece. Road data
+never waits on a forecast.
+
 ## Layout
 
-- `scraper/config.py` — routes (roadway names, bounding box, counties), condition order, NWS alert types
+- `scraper/config.py` — routes (roadway names, bounding box, counties, stops), condition order, NWS alert types
 - `scraper/build.py` — pure transform, raises on anything unexpected
+- `scraper/weather.py` — pure: NWS grid intervals to hourly values, observation, severity index, sun times
+- `scraper/geo.py` — places a point along a route's axis (the straight lines between its stops)
 - `scraper/fetch.py` — HTTP + file write only
 - `scraper/sample.py`, `make_sample.py` — invented data for tests and local front-end work
 - `scraper/probe.py` — prints what 511WI really returns (road names, polyline type, a camera record); run it first once the key exists
 - `src/` — React/Vite/TypeScript, Leaflet map; `src/types.ts` mirrors the JSON
-- `src/sponsor.ts` — single "Presented by" slot; `null` hides it
+- `src/components/` — Flag (WPR masthead), Hero (verdict + Wausau now), RouteCards, RouteSheet + Strip
+  (selected area), RoadMap, Outlook (hourly chart), Events, Signs, Cameras (grid + lightbox), Footer
+- `src/conditions.ts` — colors, labels, formatting, and `verdict()`, which writes the headline
+- `src/sponsor.ts` — single "Presented by" slot; `null` hides it; `?demo` previews it
+- `.claude/launch.json` — dev server for the in-app browser preview (port 5183)
 
 ## Commands (PowerShell)
 
@@ -39,7 +52,7 @@ python -m scraper.fetch; npm run dev                           # real data
 
 ## 511WI API facts
 
-- Key required, throttle is 10 calls / 60 seconds. We make 3 calls per run. Never call it from the browser.
+- Key required, throttle is 10 calls / 60 seconds. We make 4 calls per run. Never call it from the browser.
 - Winter roads: `GET /api/v3/get/winterroads` — fields `Id`, `LocationDescription`,
   `Overall Condition` (key has a space), `AreaName` (ONE county, title case: "Marathon"),
   `RoadwayName`, `EncodedPolyline` (list of strings), `LastUpdated` (unix), `RoadSurface`
@@ -63,6 +76,28 @@ Still unverified:
 2. An unknown event type or condition raises and fails the run. 511WI's docs were already missing one
    event type, so expect this to fire someday; add the new value to `config.py`.
 
+## Other sources (all keyless, verified Dec 15, 2026)
+
+- NWS forecast grid: `api.weather.gov/gridpoints/{office}/{x},{y}`. Values come with ISO-8601 intervals
+  of mixed length (PT1H, PT6H, P1DT9H); snowfall and ice are totals for the interval, so they are spread
+  evenly per hour. Grid cells per town are hardcoded in `config.py` (`Stop.grid`); the probe re-checks them.
+  api.weather.gov returns the occasional 5xx, hence the retry.
+- Wausau now: `api.weather.gov/stations/KAUW/observations/latest`. Any field can be null.
+- Storm severity (WSSI): `mapservices.weather.noaa.gov/.../wpc_wssi/MapServer/{1,2,3}/query` at Wausau's
+  point. No features means no impact. Level strings seen: "WINTER WEATHER AREA".
+- Roadside sensors: `mesonet.agron.iastate.edu/api/1/currents.json?network=WI_RWIS`. Air temperature,
+  visibility and pavement state (`scond0`) are populated; pavement temperature (`tsf0`) is null for every
+  Wisconsin station, so the page never claims one.
+- Radar: IEM NEXRAD tiles, loaded by the browser. Off by default unless there is an alert or snow
+  falling, because base reflectivity shows ground clutter around the radar sites on a clear day.
+
+Not verified (no key on this machine when they were added): the message signs response. It was built
+from 511WI's documented shape, is optional, and `python -m scraper.probe` prints the real thing. The
+probe also prints 511WI alerts and travel times, which are not on the page yet.
+
+Not available anywhere: plow locations (WisDOT has no public feed; counties plow under contract),
+county-road conditions, and a feed for Wausau snow emergencies.
+
 ## Data model
 
 Every card is an "area": `county` (Marathon County, always first and selected by default) plus one per
@@ -73,11 +108,20 @@ crashes/incidents, plus scheduled closures as their own count. Events from the W
 `planned`: shown amber, folded under "Roadwork and scheduled closures", and never called "Road closed"
 (real example: overnight-only ramp closures listed all day as full closures).
 
+Each route area also carries a `strip`: the route as a line from 0 to 1 along its stops (towns), with
+condition `spans`, event and camera `marks`, and a 24-hour forecast per stop. The county has no strip.
+Top-level `current`, `outlook` (36 hourly rows for Wausau), `sun`, `impact`, `stations` and `signs` come
+from the optional sources. The selected area is in the URL hash (`#north`).
+
 ## Still to decide
 
-- iframe height is fixed in the embed. If other WPR embeds already use a postMessage auto-resize snippet, reuse it here.
+- The page posts its height to the parent (`{source: "wpr-road-conditions", height}`, same shape as
+  marathon-tif). The WordPress embed needs the listener from the README for it to take effect.
 - No analytics yet. Needed before selling the sponsor slot.
-- Phone test: one-finger drag on the map can trap page scroll inside the iframe.
+- On touch screens one finger scrolls the page and two move the map (`dragging` off for coarse
+  pointers). Still worth a check on a real phone.
+- Cameras whose stream is down return a "stream not available" still; the page cannot tell and shows it.
+- 511WI statewide alerts and travel times are fetched by the probe only. Decide after seeing a real pull.
 - Scheduled (WZDx) closures show as "scheduled" even while in effect; the tool does not parse their hours to say whether one is active right now.
 - An NWS outage currently fails the whole run, so road data stops updating too (fail-fast by design; revisit if it bites).
 
@@ -87,5 +131,8 @@ crashes/incidents, plus scheduled closures as their own count. Events from the W
 
 ## Design system
 
-Teal `#3A867C`, cream `#F6F2E9`, Fraunces display, Public Sans body, JetBrains Mono for data.
+WPR "Follow the Money" system: Fraunces display, Public Sans body, JetBrains Mono for data, cream
+`#F6F2E9`, teal `#3A867C` as the subject accent, spruce `#16302C` for the hero. WPR flag on top
+(seal + wordmark committed in `src/assets/`), thick-over-thin rule, footer with phone and provenance.
+Cards mark themselves with a top border, never a side stripe.
 Condition colors follow 511 Wisconsin's legend. Condition is always shown as text too, never color alone.

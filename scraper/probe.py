@@ -8,8 +8,9 @@ import os
 from collections import Counter
 
 from . import polyline
-from .config import ROUTES
-from .fetch import WI511, get
+from .build import build_signs
+from .config import ROUTES, STOPS
+from .fetch import NWS, WI511, get
 
 # Everything the tool could plausibly show: central Wisconsin, generously.
 REGION = (43.0, -91.6, 46.0, -87.9)
@@ -74,6 +75,30 @@ def main() -> None:
     print(f"Marathon County events: {len(local)}")
     if local:
         print("Sample Marathon event:", json.dumps(local[0], indent=2))
+
+    # Message signs feed the page (as an optional source). 511WI alerts and travel
+    # times do not yet: these lines are here to decide whether they should.
+    signs = get(f"{WI511}/v2/get/messagesigns", key)
+    print(f"\nMessage signs: {len(signs)} statewide; sample:", json.dumps(signs[0], indent=2))
+    covered = build_signs(signs)
+    print(f"Signs in coverage with a message right now: {len(covered)}")
+    for sign in covered:
+        print(f"  {sign['name']!r} {sign['areas']}: {sign['pages']}")
+
+    alerts = get(f"{WI511}/v2/get/alerts", key)
+    print(f"\n511WI alerts: {len(alerts)}")
+    print("Alert Regions values:", sorted({r for a in alerts for r in a["Regions"]}))
+    for alert in alerts[:5]:
+        print(f"  high={alert['HighImportance']} {alert['Regions']}: {alert['Message'][:140]!r}")
+
+    times = get(f"{WI511}/v2/get/traveltimes", key)
+    print(f"\nTravel times: {len(times)}; by Region:", dict(Counter(t["Region"] for t in times)))
+
+    print("\nNWS forecast grid cells (config.py vs. api.weather.gov today):")
+    for stop in STOPS:
+        props = get(f"{NWS}/points/{stop.lat},{stop.lon}")["properties"]
+        actual = f"{props['gridId']}/{props['gridX']},{props['gridY']}"
+        print(f"  {stop.name}: {stop.grid}" + ("" if actual == stop.grid else f"  <-- NOW {actual}, update config.py"))
 
 
 if __name__ == "__main__":

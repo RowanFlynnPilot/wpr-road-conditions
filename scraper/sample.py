@@ -5,6 +5,7 @@ conditions.json so the front end can be developed before the API key arrives.
 None of this is real data.
 """
 import time
+from datetime import datetime, timezone
 
 from . import polyline
 
@@ -118,4 +119,77 @@ NWS = {
             "expires": "2026-12-12T00:00:00-06:00", "instruction": None,
         }},
     ]
+}
+
+
+def _grid(base_f: float, snow_in: float, starts_in: int, lasts: int = 10) -> dict:
+    """An invented NWS forecast grid: `snow_in` inches falling over `lasts` hours,
+    beginning `starts_in` hours from now, with temperatures sliding from `base_f`."""
+    start = NOW // 3600 * 3600 - 3600
+    iso = lambda i, hours: f"{datetime.fromtimestamp(start + i * 3600, timezone.utc).isoformat()}/PT{hours}H"
+    snowing = lambda i: snow_in > 0 and starts_in <= i - 1 < starts_in + lasts
+    celsius = lambda f: (f - 32) * 5 / 9
+    hourly = lambda fn: {"values": [{"validTime": iso(i, 1), "value": fn(i)} for i in range(48)]}
+    return {"properties": {
+        "temperature": hourly(lambda i: celsius(base_f - i * 0.4)),
+        "windChill": hourly(lambda i: celsius(base_f - i * 0.4 - 9)),
+        "apparentTemperature": hourly(lambda i: celsius(base_f - i * 0.4 - 9)),
+        "probabilityOfPrecipitation": hourly(lambda i: 90 if snowing(i) else 10),
+        "windGust": hourly(lambda i: 55 if snowing(i) else 25),
+        "windSpeed": hourly(lambda i: 30 if snowing(i) else 14),
+        "visibility": hourly(lambda i: 1600 if snowing(i) else 16093),
+        "skyCover": hourly(lambda i: 100 if snowing(i) else 20 if i > starts_in + lasts else 80),
+        "snowfallAmount": hourly(lambda i: snow_in * 25.4 / lasts if snowing(i) else 0),
+        "iceAccumulation": {"values": [{"validTime": iso(0, 48), "value": 0}]},
+        "weather": hourly(lambda i: [{"weather": "snow" if snowing(i) else None}]),
+    }}
+
+
+# Heaviest to the north, tapering south and east.
+_STORM = {
+    "GRB/25,50": (27, 5.2, 0), "GRB/23,61": (25, 7.0, 0), "GRB/20,74": (22, 8.5, 0), "GRB/20,93": (19, 9.5, 0),
+    "GRB/27,30": (30, 2.4, 2), "MKX/35,86": (33, 0.4, 5), "MKX/38,64": (35, 0.0, 0),
+    "GRB/2,49": (26, 4.1, 0), "ARX/77,116": (26, 3.0, 0), "MPX/170,71": (25, 1.8, 0),
+    "GRB/40,45": (28, 3.6, 1), "GRB/59,44": (29, 2.2, 2), "GRB/79,32": (31, 1.1, 4),
+    "GRB/44,23": (31, 1.5, 3), "GRB/66,20": (32, 0.6, 5),
+}
+
+EXTRAS = {
+    "grids": {grid: _grid(*profile) for grid, profile in _STORM.items()},
+    "observation": {"properties": {
+        "timestamp": datetime.fromtimestamp(NOW - 900, timezone.utc).isoformat(),
+        "textDescription": "Light Snow",
+        "temperature": {"value": -3.0}, "windChill": {"value": -9.5},
+        "windSpeed": {"value": 27.8}, "windGust": {"value": 51.9}, "windDirection": {"value": 330},
+        "visibility": {"value": 2400},
+    }},
+    "rwis": {"data": [
+        {"station": "WI117", "name": "I-39 @ CTH N Wausau ", "county": "Marathon", "lat": 44.9116, "lon": -89.6501,
+         "tmpf": 26.4, "scond0": "Snow Warning", "vsby": 1.5,
+         "utc_valid": datetime.fromtimestamp(NOW - 1200, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")},
+        {"station": "WI058", "name": "Tomahawk - USH 8 @ USH 51", "county": "Lincoln", "lat": 45.5439, "lon": -89.6719,
+         "tmpf": 21.0, "scond0": "Ice Warning", "vsby": 0.8,
+         "utc_valid": datetime.fromtimestamp(NOW - 1200, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")},
+        {"station": "WI086", "name": "Theresa - I41 at HWY 28 ", "county": "Dodge", "lat": 43.5368, "lon": -88.4039,
+         "tmpf": 33.0, "scond0": "Wet", "vsby": None,
+         "utc_valid": datetime.fromtimestamp(NOW - 1200, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")},
+        {"station": "WI055", "name": "Lake DuBay - I-39 @ CTH C", "county": "Marathon", "lat": 44.7138, "lon": -89.6602,
+         "tmpf": 28.0, "scond0": "Wet", "vsby": 4.0,
+         "utc_valid": datetime.fromtimestamp(NOW - 86400, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")},
+    ]},
+    "signs": [
+        {"Id": "NC--101", "Name": "I-39 SB at Bus 51 (Rothschild)", "Roadway": "I-39", "DirectionOfTravel": "Southbound",
+         "Messages": ["WINTER STORM WARNING\nREDUCE SPEED\nALLOW EXTRA TIME"],
+         "Latitude": 44.88, "Longitude": -89.63, "LastUpdated": NOW - 1800, "County": "Marathon"},
+        {"Id": "NC--102", "Name": "US 51 NB at County K", "Roadway": "US-51", "DirectionOfTravel": "Northbound",
+         "Messages": ["CRASH AHEAD\nRIGHT LANE BLOCKED", "NO_MESSAGE"],
+         "Latitude": 45.08, "Longitude": -89.67, "LastUpdated": NOW - 600, "County": "Marathon"},
+        {"Id": "MILWAUKEE--1426", "Name": "I-94 EB at 190th St", "Roadway": "I-94", "DirectionOfTravel": "Eastbound",
+         "Messages": ["NO_MESSAGE"], "Latitude": 44.94, "Longitude": -92.41, "LastUpdated": NOW},
+    ],
+    "wssi": {
+        1: {"features": [{"attributes": {"impact": "Moderate Impacts"}}]},
+        2: {"features": [{"attributes": {"impact": "Minor Impacts"}}]},
+        3: {"features": []},
+    },
 }

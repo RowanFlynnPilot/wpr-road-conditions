@@ -1,19 +1,27 @@
 import { ago, eventLabel, isUrgent } from "../conditions";
 import type { RoadEvent } from "../types";
+import { ConeIcon, WarningIcon } from "./icons";
 
 function EventList({ events, now }: { events: RoadEvent[]; now: number }) {
   return (
     <ul className="events">
-      {events.map((event) => (
-        <li key={event.id} className={isUrgent(event) ? "event event--closed" : "event"}>
-          <p className="event__head">
-            <strong>{eventLabel(event)}</strong> · {event.roadway}
-            {event.county && `, ${event.county} County`}
-          </p>
-          <p>{event.description}</p>
-          <p className="mono event__time">Updated {ago(event.updated, now)}</p>
-        </li>
-      ))}
+      {events.map((event) => {
+        const urgent = isUrgent(event);
+        return (
+          <li key={event.id} className={urgent ? "event event--urgent" : "event"}>
+            <span className="event__icon">{urgent ? <WarningIcon /> : <ConeIcon />}</span>
+            <div>
+              <p className="event__head">
+                <strong>{eventLabel(event)}</strong>
+                <span className="mono">{event.roadway}</span>
+                {event.county && <span>{event.county} County</span>}
+              </p>
+              <p className="event__text">{event.description}</p>
+              <p className="mono event__time">Updated {ago(event.updated, now)}</p>
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -27,16 +35,21 @@ export function Events({ events, now }: { events: RoadEvent[]; now: number }) {
     .sort((a, b) => Number(b.fullClosure) - Number(a.fullClosure) || newest(a, b));
 
   return (
-    <section aria-label="Crashes, closures and roadwork">
-      <h2>Crashes and closures</h2>
+    <section aria-labelledby="events-title" className="section">
+      <h2 id="events-title">Crashes and closures</h2>
       {urgent.length === 0 ? (
-        <p className="empty">No crashes or unplanned closures reported.</p>
+        <p className="empty">
+          <span className="empty__dot" aria-hidden="true" />
+          No crashes or unplanned closures reported here.
+        </p>
       ) : (
         <EventList events={urgent} now={now} />
       )}
       {routine.length > 0 && (
-        <details className="roadwork">
-          <summary>Roadwork and scheduled closures ({routine.length})</summary>
+        <details className="fold">
+          <summary>
+            Roadwork and scheduled closures <span className="count">{routine.length}</span>
+          </summary>
           <EventList events={routine} now={now} />
         </details>
       )}

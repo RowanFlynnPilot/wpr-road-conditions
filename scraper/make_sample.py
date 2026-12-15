@@ -11,7 +11,7 @@ from .fetch import OUTPUT
 
 
 def main() -> None:
-    data = build(sample.WINTER, sample.EVENTS, sample.CAMERAS, sample.NWS, now=int(time.time()))
+    data = build(sample.WINTER, sample.EVENTS, sample.CAMERAS, sample.NWS, now=int(time.time()), extras=sample.EXTRAS)
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
     print(f"Wrote SAMPLE data to {OUTPUT}. Do not deploy this file.")

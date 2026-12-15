@@ -1,0 +1,192 @@
+"""Turn NWS forecast-grid, observation and severity-index responses into page data.
+
+Pure functions only. The NWS grid gives each quantity as a list of values with
+ISO-8601 intervals of mixed length ("2026-12-15T15:00:00+00:00/PT6H"); `_hourly`
+expands one into {hour start (unix): value}.
+"""
+import re
+from datetime import datetime, timedelta, timezone
+from math import acos, asin, cos, degrees, floor, radians, sin, tan
+
+_DURATION = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?)?")
+HOUR = 3600
+MM_PER_INCH = 25.4
+KM_PER_MILE = 1.609344
+
+# Grid "weather" types, grouped into what a driver needs to know. First match wins.
+_WX = (
+    ("ice", {"freezing_rain", "freezing_drizzle", "ice_pellets", "sleet", "freezing_spray"}),
+    ("snow", {"snow", "snow_showers", "blowing_snow", "ice_crystals"}),
+    ("rain", {"rain", "rain_showers", "drizzle", "thunderstorms"}),
+    ("fog", {"fog", "freezing_fog", "ice_fog"}),
+)
+
+
+def _unix(iso: str) -> int:
+    return int(datetime.fromisoformat(iso).timestamp())
+
+
+def _hourly(grid: dict, field: str, spread: bool = False) -> dict[int, object]:
+    """Expand one grid quantity to hourly values. `spread` divides a total
+    (snowfall, ice) evenly across its interval instead of repeating it."""
+    out: dict[int, object] = {}
+    for item in grid[field]["values"]:
+        start, duration = item["validTime"].split("/")
+        match = _DURATION.fullmatch(duration)
+        hours = int(match[1] or 0) * 24 + int(match[2] or 0)
+        if hours == 0:
+            raise ValueError(f"Unexpected NWS interval: {item['validTime']!r}")
+        value = item["value"]
+        if spread and value is not None:
+            value = value / hours
+        first = _unix(start)
+        for i in range(hours):
+            out[first + i * HOUR] = value
+    return out
+
+
+def _f(celsius):
+    return None if celsius is None else round(celsius * 9 / 5 + 32)
+
+
+def _mph(kmh):
+    return None if kmh is None else round(kmh / KM_PER_MILE)
+
+
+def _inches(mm):
+    return 0.0 if mm is None else mm / MM_PER_INCH
+
+
+def _wx(weather: list | None, sky) -> str:
+    kinds = {w["weather"] for w in weather or [] if w["weather"]}
+    found = [name for name, members in _WX if kinds & members]
+    if "ice" in found or {"snow", "rain"} <= set(found):
+        return "ice" if "ice" in found else "mix"
+    if found:
+        return found[0]
+    if sky is None:
+        return "cloudy"
+    return "clear" if sky < 30 else "partly" if sky < 70 else "cloudy"
+
+
+def sun_times(day: datetime, lat: float, lon: float) -> tuple[int, int]:
+    """Sunrise and sunset (unix) for the UTC calendar date of `day`'s local noon.
+    NOAA's general solar position approximation; good to a couple of minutes."""
+    n = day.timetuple().tm_yday
+    gamma = 2 * 3.141592653589793 / 365 * (n - 1)
+    eqtime = 229.18 * (
+        0.000075 + 0.001868 * cos(gamma) - 0.032077 * sin(gamma)
+        - 0.014615 * cos(2 * gamma) - 0.040849 * sin(2 * gamma)
+    )
+    decl = (
+        0.006918 - 0.399912 * cos(gamma) + 0.070257 * sin(gamma)
+        - 0.006758 * cos(2 * gamma) + 0.000907 * sin(2 * gamma)
+        - 0.002697 * cos(3 * gamma) + 0.00148 * sin(3 * gamma)
+    )
+    ha = degrees(acos(cos(radians(90.833)) / (cos(radians(lat)) * cos(decl)) - tan(radians(lat)) * tan(decl)))
+    midnight = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+    rise = 720 - 4 * (lon + ha) - eqtime
+    sset = 720 - 4 * (lon - ha) - eqtime
+    return (
+        int((midnight + timedelta(minutes=rise)).timestamp()),
+        int((midnight + timedelta(minutes=sset)).timestamp()),
+    )
+
+
+def _is_day(ts: int, lat: float, lon: float) -> bool:
+    # Mid-hour, against the sun times of the local (approximately UTC-6) date.
+    moment = datetime.fromtimestamp(ts + HOUR // 2, timezone.utc)
+    rise, sset = sun_times(moment - timedelta(hours=6), lat, lon)
+    return rise <= moment.timestamp() < sset
+
+
+def build_hours(grid: dict, now: int, count: int, lat: float, lon: float) -> list[dict]:
+    """Hour-by-hour driving weather starting with the current hour."""
+    props = grid["properties"]
+    series = {
+        name: _hourly(props, field, spread)
+        for name, field, spread in (
+            ("temp", "temperature", False),
+            ("chill", "windChill", False),
+            ("apparent", "apparentTemperature", False),
+            ("pop", "probabilityOfPrecipitation", False),
+            ("snow", "snowfallAmount", True),
+            ("ice", "iceAccumulation", True),
+            ("gust", "windGust", False),
+            ("wind", "windSpeed", False),
+            ("vis", "visibility", False),
+            ("sky", "skyCover", False),
+            ("weather", "weather", False),
+        )
+    }
+    start = floor(now / HOUR) * HOUR
+    hours = []
+    for ts in range(start, start + count * HOUR, HOUR):
+        temp = series["temp"].get(ts)
+        if temp is None:
+            break  # the grid has run out, or was issued after this hour
+        chill = series["chill"].get(ts)
+        vis = series["vis"].get(ts)
+        hours.append({
+            "t": ts,
+            "temp": _f(temp),
+            "feels": _f(chill if chill is not None else series["apparent"].get(ts, temp)),
+            "pop": round(series["pop"].get(ts) or 0),
+            "snow": round(_inches(series["snow"].get(ts)), 2),
+            "ice": round(_inches(series["ice"].get(ts)), 2),
+            "wind": _mph(series["wind"].get(ts)),
+            "gust": _mph(series["gust"].get(ts)),
+            "vis": None if vis is None else round(vis / 1000 / KM_PER_MILE, 1),
+            "wx": _wx(series["weather"].get(ts), series["sky"].get(ts)),
+            "day": _is_day(ts, lat, lon),
+        })
+    if len(hours) < 12:
+        raise ValueError(f"NWS grid covers only {len(hours)} hours from now")
+    return hours
+
+
+def summarize_stop(hours: list[dict]) -> dict:
+    """Totals for one town over the hours given (the next 24)."""
+    snowy = [h for h in hours if h["snow"] >= 0.05 or h["ice"] > 0]
+    gusts = [h["gust"] for h in hours if h["gust"] is not None]
+    return {
+        "temp": hours[0]["temp"],
+        "low": min(h["temp"] for h in hours),
+        "snow": round(sum(h["snow"] for h in hours), 1),
+        "ice": round(sum(h["ice"] for h in hours), 2),
+        "gust": max(gusts) if gusts else None,
+        "wx": hours[0]["wx"],
+        "snowStart": snowy[0]["t"] if snowy else None,
+    }
+
+
+def build_current(observation: dict) -> dict | None:
+    """Latest airport observation. None when the station reported no temperature."""
+    props = observation["properties"]
+    value = lambda key: (props.get(key) or {}).get("value")
+    temp = value("temperature")
+    if temp is None:
+        return None
+    chill = value("windChill")
+    vis = value("visibility")
+    return {
+        "temp": _f(temp),
+        "feels": _f(chill if chill is not None else temp),
+        "wind": _mph(value("windSpeed")),
+        "gust": _mph(value("windGust")),
+        "windDir": value("windDirection"),
+        "vis": None if vis is None else round(vis / 1000 / KM_PER_MILE, 1),
+        "text": props.get("textDescription") or None,
+        "observed": _unix(props["timestamp"]),
+    }
+
+
+def build_impact(wssi: dict[int, dict]) -> list[dict]:
+    """NWS Winter Storm Severity Index at Wausau: [{day, level}] for days with any
+    impact. An empty feature list means none is forecast."""
+    impact = []
+    for day in sorted(wssi):
+        features = wssi[day]["features"]
+        if features:
+            impact.append({"day": day, "level": features[0]["attributes"]["impact"]})
+    return impact

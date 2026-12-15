@@ -5,8 +5,15 @@ Pure functions only: no network, no files. Anything unexpected raises.
 Every segment, event, camera and alert carries `areas`: the ids of the cards
 it belongs to ("county" for Marathon County, plus any matching routes).
 Items that belong to no area are dropped.
+
+The 511WI winter roads, events and cameras and the NWS alerts are required.
+Everything in `extras` (forecasts, the Wausau observation, roadside sensors,
+message signs, storm severity) is optional: a missing key produces null or an
+empty list and the page hides that piece.
 """
-from . import polyline, roads
+from datetime import datetime, timedelta, timezone
+
+from . import geo, polyline, roads, weather
 from .config import (
     AREAS,
     CONDITIONS,
@@ -15,8 +22,15 @@ from .config import (
     HOME_COUNTY,
     HOME_ID,
     NO_REPORT,
+    OUTLOOK_HOURS,
     ROUTES,
+    RWIS_MAX_AGE_SECONDS,
+    RWIS_MAX_MILES_OFF_ROUTE,
+    STOP_WINDOW_HOURS,
+    STOPS,
+    WAUSAU,
     WINTER_ALERTS,
+    Route,
 )
 
 
@@ -168,18 +182,147 @@ def _summarize(area_id: str, label: str, via: str, segments, events, alerts) -> 
     }
 
 
-def build(winter: list[dict], events: list[dict], cameras: list[dict], nws: dict, now: int) -> dict:
+def build_forecasts(grids: dict[str, dict], now: int) -> dict[str, list[dict]]:
+    """Hourly forecast per stop name, for the stops whose grid cell was fetched."""
+    return {
+        stop.name: weather.build_hours(grids[stop.grid], now, OUTLOOK_HOURS, stop.lat, stop.lon)
+        for stop in STOPS
+        if stop.grid in grids
+    }
+
+
+def build_strip(route: Route, segments, events, cameras, forecasts) -> dict:
+    """The route as a straight line from 0 (first stop) to 1 (last): condition
+    spans, town ticks with their 24-hour forecast, and event and camera marks."""
+    path = [(stop.lat, stop.lon) for stop in route.stops]
+    total = geo.length(path)
+    at = lambda lat, lon: round(geo.locate((lat, lon), path)[0] / total, 4)
+
+    spans = []
+    for seg in segments:
+        if route.id not in seg["areas"]:
+            continue
+        along = [at(lat, lon) for line in seg["lines"] for lat, lon in line]
+        spans.append({"id": seg["id"], "from": min(along), "to": max(along), "condition": seg["condition"]})
+    stops = []
+    for index, stop in enumerate(route.stops):
+        hours = forecasts.get(stop.name)
+        stops.append({
+            "name": stop.name,
+            "at": round(geo.length(path[: index + 1]) / total, 4) if index else 0.0,
+            "forecast": weather.summarize_stop(hours[:STOP_WINDOW_HOURS]) if hours else None,
+        })
+    marks = [
+        {"kind": kind, "id": item["id"], "at": at(item["lat"], item["lon"])}
+        for kind, items in (("event", events), ("camera", cameras))
+        for item in items
+        if route.id in item["areas"]
+    ]
+    return {"stops": stops, "spans": sorted(spans, key=lambda s: s["from"]), "marks": marks}
+
+
+def build_stations(raw: dict, now: int) -> list[dict]:
+    """Roadside weather sensors in Marathon County or within a few miles of a route."""
+    stations = []
+    for item in raw["data"]:
+        observed = int(datetime.fromisoformat(item["utc_valid"].replace("Z", "+00:00")).timestamp())
+        if item["tmpf"] is None or now - observed > RWIS_MAX_AGE_SECONDS:
+            continue
+        # IEM pads some names ("... WI US WIDOT") and leaves others as bare ids ("WIDOT_169").
+        name = item["name"].strip().removesuffix("WI US WIDOT").strip()
+        if name.startswith("WIDOT_"):
+            continue
+        point = (item["lat"], item["lon"])
+        areas = [HOME_ID] if item["county"] == HOME_COUNTY else []
+        for route in ROUTES:
+            path = [(stop.lat, stop.lon) for stop in route.stops]
+            if geo.locate(point, path)[1] <= RWIS_MAX_MILES_OFF_ROUTE:
+                areas.append(route.id)
+        if not areas:
+            continue
+        stations.append({
+            "id": item["station"],
+            "name": name,
+            "lat": round(point[0], 5),
+            "lon": round(point[1], 5),
+            "temp": round(item["tmpf"]),
+            "surface": item["scond0"],
+            "vis": item["vsby"],
+            "areas": areas,
+            "observed": observed,
+        })
+    return stations
+
+
+def build_signs(raw: list[dict]) -> list[dict]:
+    """Overhead message signs that are showing something right now."""
+    signs = []
+    for item in raw:
+        pages = [
+            [" ".join(line.split()) for line in message.splitlines() if line.strip()]
+            for message in item["Messages"]
+            if message and message.strip() != "NO_MESSAGE"
+        ]
+        pages = [page for page in pages if page]
+        if not pages:
+            continue
+        lat, lon = item["Latitude"], item["Longitude"]
+        areas = _area_ids(item["Roadway"], lat, lon, item.get("County"))
+        if not areas:
+            continue
+        signs.append({
+            "id": item["Id"],
+            "name": item["Name"],
+            "roadway": item["Roadway"],
+            "direction": item["DirectionOfTravel"],
+            "pages": pages,
+            "lat": lat,
+            "lon": lon,
+            "areas": areas,
+            "updated": item["LastUpdated"],
+        })
+    return signs
+
+
+def _sun(now: int) -> dict:
+    local = datetime.fromtimestamp(now, timezone.utc) - timedelta(hours=6)
+    rise, sset = weather.sun_times(local, WAUSAU.lat, WAUSAU.lon)
+    return {"rise": rise, "set": sset}
+
+
+def build(
+    winter: list[dict],
+    events: list[dict],
+    cameras: list[dict],
+    nws: dict,
+    now: int,
+    extras: dict | None = None,
+) -> dict:
+    extras = extras or {}
     segments = build_segments(winter)
     built_events = build_events(events)
+    built_cameras = build_cameras(cameras)
     alerts = build_alerts(nws)
+    forecasts = build_forecasts(extras.get("grids") or {}, now)
+    strips = {
+        route.id: build_strip(route, segments, built_events, built_cameras, forecasts)
+        for route in ROUTES
+    }
+    observation = extras.get("observation")
     return {
         "generatedAt": now,
         "areas": [
-            _summarize(aid, label, via, segments, built_events, alerts)
+            {**_summarize(aid, label, via, segments, built_events, alerts), "strip": strips.get(aid)}
             for aid, label, via, _ in AREAS
         ],
         "segments": segments,
         "events": built_events,
-        "cameras": build_cameras(cameras),
+        "cameras": built_cameras,
         "alerts": alerts,
+        "current": weather.build_current(observation) if observation else None,
+        "outlook": forecasts.get(WAUSAU.name),
+        "sun": _sun(now),
+        "impact": weather.build_impact(extras["wssi"]) if extras.get("wssi") else [],
+        "stations": build_stations(extras["rwis"], now) if extras.get("rwis") else [],
+        "signs": build_signs(extras["signs"]) if extras.get("signs") else [],
     }

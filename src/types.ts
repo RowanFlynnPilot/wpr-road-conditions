@@ -18,6 +18,76 @@ export interface Area {
   scheduledClosureCount: number;
   incidentCount: number;
   alertCount: number;
+  strip: Strip | null;
+}
+
+/** What a town can expect over the next 24 hours. */
+export interface StopForecast {
+  temp: number;
+  low: number;
+  snow: number;
+  ice: number;
+  gust: number | null;
+  wx: Wx;
+  snowStart: number | null;
+}
+
+/** A route straightened into a line from 0 (first stop) to 1 (last). */
+export interface Strip {
+  stops: { name: string; at: number; forecast: StopForecast | null }[];
+  spans: { id: number; from: number; to: number; condition: Condition }[];
+  marks: { kind: "event" | "camera"; id: number; at: number }[];
+}
+
+export type Wx = "clear" | "partly" | "cloudy" | "snow" | "rain" | "mix" | "ice" | "fog";
+
+export interface Hour {
+  t: number;
+  temp: number;
+  feels: number;
+  pop: number;
+  snow: number;
+  ice: number;
+  wind: number | null;
+  gust: number | null;
+  vis: number | null;
+  wx: Wx;
+  day: boolean;
+}
+
+export interface Current {
+  temp: number;
+  feels: number;
+  wind: number | null;
+  gust: number | null;
+  windDir: number | null;
+  vis: number | null;
+  text: string | null;
+  observed: number;
+}
+
+export interface Station {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  temp: number;
+  surface: string | null;
+  vis: number | null;
+  areas: string[];
+  observed: number;
+}
+
+export interface Sign {
+  id: string;
+  name: string;
+  roadway: string;
+  direction: string;
+  pages: string[][];
+  lat: number;
+  lon: number;
+  areas: string[];
+  updated: number;
 }
 
 export interface Segment {
@@ -74,4 +144,11 @@ export interface Conditions {
   events: RoadEvent[];
   cameras: Camera[];
   alerts: Alert[];
+  // Optional sources: null or empty when one was unavailable for this run.
+  current: Current | null;
+  outlook: Hour[] | null;
+  sun: { rise: number; set: number };
+  impact: { day: number; level: string }[];
+  stations: Station[];
+  signs: Sign[];
 }

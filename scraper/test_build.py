@@ -128,3 +128,118 @@ def test_area_with_no_segments_raises():
     winter = [s for s in sample.WINTER if "US-10" not in s["RoadwayName"]]
     with pytest.raises(ValueError, match="fox-valley"):
         build(winter, sample.EVENTS, sample.CAMERAS, sample.NWS, now=sample.NOW)
+
+
+# --- Optional sources -------------------------------------------------------
+
+
+@pytest.fixture
+def full():
+    return build(sample.WINTER, sample.EVENTS, sample.CAMERAS, sample.NWS, now=sample.NOW, extras=sample.EXTRAS)
+
+
+def test_page_builds_without_any_optional_source(data):
+    assert data["outlook"] is None and data["current"] is None
+    assert data["stations"] == [] and data["signs"] == [] and data["impact"] == []
+    assert area(data, "county")["strip"] is None
+    assert all(stop["forecast"] is None for stop in area(data, "north")["strip"]["stops"])
+
+
+def test_outlook_starts_this_hour_and_spreads_snow(full):
+    hours = full["outlook"]
+    assert len(hours) == 36
+    assert hours[0]["t"] == sample.NOW // 3600 * 3600
+    assert hours[0]["wx"] == "snow" and hours[0]["snow"] == pytest.approx(0.52)
+    assert hours[0]["temp"] == 27 and hours[0]["feels"] == 18
+    assert hours[0]["gust"] == 34 and hours[0]["vis"] == 1.0
+    assert hours[-1]["snow"] == 0 and hours[-1]["wx"] == "clear"
+
+
+def test_nws_interval_expansion():
+    from . import weather
+    grid = {"x": {"values": [
+        {"validTime": "2026-12-15T18:00:00+00:00/PT6H", "value": 12.0},
+        {"validTime": "2026-12-16T00:00:00+00:00/P1DT2H", "value": None},
+    ]}}
+    spread = weather._hourly(grid, "x", spread=True)
+    assert len(spread) == 6 + 26
+    assert spread[1797357600] == 2.0 and spread[1797357600 + 5 * 3600] == 2.0
+    assert weather._hourly(grid, "x")[1797357600] == 12.0
+
+
+def test_sun_times_for_wausau_in_december():
+    from datetime import datetime, timezone
+    from . import weather
+    rise, sset = weather.sun_times(datetime(2026, 12, 15), 44.9591, -89.6301)
+    local = lambda ts: datetime.fromtimestamp(ts - 6 * 3600, timezone.utc).strftime("%H:%M")
+    assert "07:25" <= local(rise) <= "07:35"  # published: 7:30 a.m.
+    assert "16:10" <= local(sset) <= "16:20"  # published: 4:14 p.m.
+
+
+def test_strip_orders_stops_and_places_segments(full):
+    strip = area(full, "north")["strip"]
+    assert [s["name"] for s in strip["stops"]] == ["Wausau", "Merrill", "Tomahawk", "Minocqua"]
+    ats = [s["at"] for s in strip["stops"]]
+    assert ats[0] == 0 and ats[-1] == 1 and ats == sorted(ats)
+    near, far = strip["spans"]
+    assert near["condition"] == "Completely Covered" and far["condition"] == "Travel Not Advised"
+    assert near["from"] < near["to"] <= far["from"] + 0.01 < far["to"] <= 1
+    assert {(m["kind"], m["id"]) for m in strip["marks"]} == {("event", 501), ("event", 504)}
+    assert strip["stops"][-1]["forecast"]["snow"] == pytest.approx(9.5, abs=0.1)
+    assert strip["stops"][-1]["forecast"]["snowStart"] == sample.NOW // 3600 * 3600
+
+
+def test_stops_with_no_snow_have_no_start(full):
+    madison = area(full, "south")["strip"]["stops"][-1]
+    assert madison["name"] == "Madison"
+    assert madison["forecast"]["snow"] == 0 and madison["forecast"]["snowStart"] is None
+
+
+def test_current_observation_is_converted(full):
+    assert full["current"]["temp"] == 27 and full["current"]["feels"] == 15
+    assert full["current"]["wind"] == 17 and full["current"]["gust"] == 32
+    assert full["current"]["vis"] == 1.5 and full["current"]["text"] == "Light Snow"
+
+
+def test_observation_without_temperature_is_dropped():
+    from . import weather
+    obs = copy.deepcopy(sample.EXTRAS["observation"])
+    obs["properties"]["temperature"]["value"] = None
+    assert weather.build_current(obs) is None
+
+
+def test_stations_keep_only_fresh_ones_near_coverage(full):
+    by_id = {s["id"]: s for s in full["stations"]}
+    assert set(by_id) == {"WI117", "WI058"}  # Theresa is far away, Lake DuBay is a day old
+    assert by_id["WI117"]["areas"] == ["county", "south", "north", "west", "east"]
+    assert by_id["WI058"]["areas"] == ["north"]
+    assert by_id["WI117"]["name"] == "I-39 @ CTH N Wausau" and by_id["WI117"]["temp"] == 26
+
+
+def test_signs_drop_blank_ones_and_split_lines(full):
+    by_id = {s["id"]: s for s in full["signs"]}
+    assert set(by_id) == {"NC--101", "NC--102"}
+    assert by_id["NC--101"]["pages"] == [["WINTER STORM WARNING", "REDUCE SPEED", "ALLOW EXTRA TIME"]]
+    assert by_id["NC--102"]["pages"] == [["CRASH AHEAD", "RIGHT LANE BLOCKED"]]
+    assert by_id["NC--102"]["areas"] == ["county", "north"]
+
+
+def test_impact_lists_only_days_with_impact(full):
+    assert full["impact"] == [{"day": 1, "level": "Moderate Impacts"}, {"day": 2, "level": "Minor Impacts"}]
+
+
+def test_a_broken_optional_source_is_dropped_not_fatal(capsys):
+    from .fetch import build_safely
+    required = {"winter": sample.WINTER, "events": sample.EVENTS, "cameras": sample.CAMERAS, "nws": sample.NWS}
+    extras = dict(sample.EXTRAS, signs=[{"Unexpected": True}])
+    built = build_safely(required, extras, now=sample.NOW)
+    assert built["signs"] == [] and len(built["outlook"]) == 36
+    assert "Optional source signs dropped" in capsys.readouterr().out
+
+
+def test_a_broken_required_source_is_still_fatal():
+    from .fetch import build_safely
+    winter = copy.deepcopy(sample.WINTER)
+    winter[0]["Overall Condition"] = "Slippery"
+    with pytest.raises(ValueError, match="Unknown winter road condition"):
+        build_safely({"winter": winter, "events": sample.EVENTS, "cameras": sample.CAMERAS, "nws": sample.NWS}, {}, now=sample.NOW)
