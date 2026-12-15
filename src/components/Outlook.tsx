@@ -188,11 +188,6 @@ function Chart({ hours }: { hours: Hour[] }) {
             ) : null,
           )
         )}
-        {total >= 0.1 && (
-          <text className="chart__axis" x={PAD_X + 6} y={Y.snowTop - 6}>
-            Snow per hour (tallest bar {peak.toFixed(1)}″)
-          </text>
-        )}
 
         {hours.map((h, i) =>
           i % TICK === 0 && h.gust !== null ? (
@@ -207,7 +202,7 @@ function Chart({ hours }: { hours: Hour[] }) {
           <i className="key key--temp" /> Temperature
         </span>
         <span>
-          <i className="key key--snow" /> Snowfall
+          <i className="key key--snow" /> Snow per hour{total >= 0.1 && ` (tallest ${peak < 0.1 ? "under 0.1" : peak.toFixed(1)}″)`}
         </span>
         <span>
           <i className="key key--night" /> Dark

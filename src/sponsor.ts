@@ -7,7 +7,8 @@ export interface Sponsor {
   tagline: string;
 }
 
-// Set to a Sponsor object to show the "Presented by" lockup. null hides it.
+// Set to a Sponsor object to show the "Presented by" lockup. While it is null the
+// slot shows a "Sponsorship available" card instead, so the placement sells itself.
 export const SPONSOR: Sponsor | null = null;
 
 export const SALES_EMAIL = "weber.chris@wausaupilotandreview.com";
@@ -18,9 +19,9 @@ export const SALES_EMAIL = "weber.chris@wausaupilotandreview.com";
 // slot is never overridden, and readers without the parameter never see it.
 const DEMO: Sponsor = {
   name: "Your Brand Here",
-  url: `mailto:${SALES_EMAIL}?subject=${encodeURIComponent("Road conditions sponsorship")}`,
+  url: "",
   logoUrl: "",
-  tagline: "Reach central Wisconsin drivers every storm — one sponsor, every visit",
+  tagline: "Your message to central Wisconsin drivers — your address or offer here",
 };
 
 export const IS_DEMO = !SPONSOR && new URLSearchParams(window.location.search).has("demo");

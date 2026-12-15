@@ -11,6 +11,7 @@ import { RouteCards } from "./components/RouteCards";
 import { RouteSheet } from "./components/RouteSheet";
 import { Signs } from "./components/Signs";
 import { SponsorBanner } from "./components/SponsorBanner";
+import { initAnalytics, track } from "./analytics";
 import type { Conditions } from "./types";
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -45,6 +46,8 @@ export function App() {
   const [wanted, setWanted] = useState(areaFromHash);
   const [now, setNow] = useState(Date.now());
   const [cameraId, setCameraId] = useState<number | null>(null);
+
+  useEffect(initAnalytics, []);
 
   useEffect(() => {
     const refresh = () =>
@@ -106,6 +109,18 @@ export function App() {
   const select = (id: string) => {
     setWanted(id);
     history.replaceState(null, "", `#${id}`);
+    track("Route", { area: id });
+  };
+  // From the hero graphic: select, then bring the route's panel into view.
+  const pick = (id: string) => {
+    select(id);
+    requestAnimationFrame(() =>
+      document.querySelector(".routes")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
+  };
+  const openCamera = (id: number | null) => {
+    setCameraId(id);
+    if (id !== null) track("Camera", { id: String(id) });
   };
   const stale = now / 1000 - data.generatedAt > STALE_SECONDS;
   const daylight = now / 1000 >= data.sun.rise && now / 1000 < data.sun.set;
@@ -113,10 +128,10 @@ export function App() {
   return (
     <main className="app">
       <Flag now={now} />
-      <Hero data={data} now={now} stale={stale} />
+      <Hero data={data} now={now} stale={stale} selected={areaId} onSelect={pick} />
       <SponsorBanner />
       <Alerts alerts={mine.alerts} />
-      <RouteCards areas={data.areas} selected={areaId} onSelect={select} />
+      <RouteCards areas={data.areas} selected={areaId} onSelect={select} outlook={data.outlook} />
       <RouteSheet
         key={areaId}
         area={area}
@@ -125,13 +140,13 @@ export function App() {
         cameras={mine.cameras}
         now={now}
         daylight={daylight}
-        onCamera={setCameraId}
+        onCamera={openCamera}
       />
-      <RoadMap data={data} areaId={areaId} now={now} onCamera={setCameraId} />
+      <RoadMap data={data} areaId={areaId} now={now} onCamera={openCamera} />
       {data.outlook && <Outlook hours={data.outlook} impact={data.impact} now={now} />}
       <Events events={mine.events} now={now} />
       <Signs signs={mine.signs} now={now} />
-      <Cameras cameras={mine.cameras} stamp={data.generatedAt} openId={cameraId} onOpen={setCameraId} />
+      <Cameras cameras={mine.cameras} stamp={data.generatedAt} openId={cameraId} onOpen={openCamera} />
       <Footer sensors={data.stations.length > 0} />
     </main>
   );

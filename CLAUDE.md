@@ -37,7 +37,13 @@ never waits on a forecast.
 - `src/components/` — Flag (WPR masthead), Hero (verdict + Wausau now), RouteCards, RouteSheet + Strip
   (selected area), RoadMap, Outlook (hourly chart), Events, Signs, Cameras (grid + lightbox), Footer
 - `src/conditions.ts` — colors, labels, formatting, and `verdict()`, which writes the headline
-- `src/sponsor.ts` — single "Presented by" slot; `null` hides it; `?demo` previews it
+- `src/components/Hub.tsx` — the network graphic in the hero: every route a spoke out of Wausau in its
+  condition colors, clickable. Spoke geometry is hand-placed per route id; a new route needs a spoke.
+- `src/sponsor.ts` — single "Presented by" slot; while `null` the slot shows a "Sponsorship available"
+  card; `?demo` previews a sold slot
+- `src/analytics.ts` — Plausible (cookieless), same domain setting as the sports trackers; `domain: ""`
+  turns it off. Events: `Sponsor Click`, `Sponsor Inquiry`, `Route`, `Camera`
+- `scripts/og-card.py` — regenerates `public/og-card.png`, the share card (needs Pillow)
 - `.claude/launch.json` — dev server for the in-app browser preview (port 5183)
 
 ## Commands (PowerShell)
@@ -116,7 +122,8 @@ from the optional sources. The selected area is in the URL hash (`#north`).
 
 - The page posts its height to the parent (`{source: "wpr-road-conditions", height}`, same shape as
   marathon-tif). The WordPress embed needs the listener from the README for it to take effect.
-- No analytics yet. Needed before selling the sponsor slot.
+- Analytics events are sent to Plausible but dropped until `rowanflynnpilot.github.io` is confirmed as a
+  site in WPR's Plausible account. Check that before quoting numbers to a sponsor.
 - On touch screens one finger scrolls the page and two move the map (`dragging` off for coarse
   pointers). Still worth a check on a real phone.
 - Cameras whose stream is down return a "stream not available" still; the page cannot tell and shows it.

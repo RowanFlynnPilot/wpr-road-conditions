@@ -1,11 +1,14 @@
-import { CONDITION_COLOR, CONDITION_ORDER, CONDITION_TEXT } from "../conditions";
-import type { Area } from "../types";
+import { CONDITION_COLOR, CONDITION_ORDER, CONDITION_TEXT, snowAhead, snowShort } from "../conditions";
+import type { Area, Hour } from "../types";
+import { SnowflakeIcon } from "./icons";
 import { MiniStrip } from "./Strip";
 
 interface Props {
   areas: Area[];
   selected: string;
   onSelect: (id: string) => void;
+  /** Wausau's hourly forecast, for the county card. */
+  outlook: Hour[] | null;
 }
 
 const plural = (count: number, noun: string, many = `${noun}s`) => `${count} ${count === 1 ? noun : many}`;
@@ -36,16 +39,30 @@ function MilesBar({ area }: { area: Area }) {
   );
 }
 
-export function RouteCards({ areas, selected, onSelect }: Props) {
+function Snow({ area, outlook }: { area: Area; outlook: Hour[] | null }) {
+  const ahead =
+    snowAhead(area) ??
+    (outlook ? { inches: outlook.slice(0, 24).reduce((sum, h) => sum + h.snow, 0), town: "Wausau" } : null);
+  if (!ahead) return null;
+  if (ahead.inches < 0.1) return <span className="route__snow">No snow forecast, next 24 hrs</span>;
+  return (
+    <span className="route__snow route__snow--some">
+      <SnowflakeIcon size={14} />
+      {area.strip ? `Up to ${snowShort(ahead.inches)} of snow ahead · ${ahead.town}` : `${snowShort(ahead.inches)} of snow in the next 24 hrs`}
+    </span>
+  );
+}
+
+export function RouteCards({ areas, selected, onSelect, outlook }: Props) {
   return (
     <section aria-labelledby="routes-title" className="section">
       <h2 id="routes-title">Where are you headed?</h2>
       <ul className="routes">
-        {areas.map((area) => {
+        {areas.map((area, index) => {
           const active = selected === area.id;
           const [toward, ...rest] = area.label.split(" to ");
           return (
-            <li key={area.id}>
+            <li key={area.id} style={{ animationDelay: `${index * 45}ms` }}>
               <button
                 type="button"
                 className={`route${active ? " route--active" : ""}`}
@@ -72,6 +89,7 @@ export function RouteCards({ areas, selected, onSelect }: Props) {
                 </span>
                 {area.strip ? <MiniStrip strip={area.strip} /> : <MilesBar area={area} />}
                 <span className="route__detail">{detail(area)}</span>
+                <Snow area={area} outlook={outlook} />
               </button>
             </li>
           );

@@ -1,5 +1,6 @@
 import { ago, clock, compass, verdict } from "../conditions";
 import type { Conditions } from "../types";
+import { Hub } from "./Hub";
 
 function Now({ data, now }: { data: Conditions; now: number }) {
   const current = data.current;
@@ -22,12 +23,12 @@ function Now({ data, now }: { data: Conditions; now: number }) {
         : `${current.windDir === null ? "" : `${compass(current.windDir)} `}${current.wind} mph`;
   return (
     <aside className="now" aria-label="Weather in Wausau right now">
-      <p className="now__label">Wausau now</p>
       <p className="now__temp">
         {current.temp}
         <span>°F</span>
       </p>
       <p className="now__text">
+        <span className="now__label">Wausau now</span>
         {current.text ?? "Observed"}
         {current.feels !== current.temp && ` · feels like ${current.feels}°`}
       </p>
@@ -56,7 +57,15 @@ function Now({ data, now }: { data: Conditions; now: number }) {
   );
 }
 
-export function Hero({ data, now, stale }: { data: Conditions; now: number; stale: boolean }) {
+interface Props {
+  data: Conditions;
+  now: number;
+  stale: boolean;
+  selected: string;
+  onSelect: (id: string) => void;
+}
+
+export function Hero({ data, now, stale, selected, onSelect }: Props) {
   const v = verdict(data.areas, data.events, data.outlook, now);
   return (
     <header className={`hero hero--${v.level}`}>
@@ -76,6 +85,7 @@ export function Hero({ data, now, stale }: { data: Conditions; now: number; stal
           </p>
         )}
       </div>
+      <Hub areas={data.areas} selected={selected} onSelect={onSelect} />
       <Now data={data} now={now} />
     </header>
   );

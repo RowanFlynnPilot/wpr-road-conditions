@@ -67,8 +67,18 @@ const ap = (text: string) => text.replace("AM", "a.m.").replace("PM", "p.m.");
 
 /** "4:14 p.m." */
 export const clock = (unix: number) => ap(CLOCK.format(unix * 1000));
-/** "4 p.m." */
-export const hourLabel = (unix: number) => ap(HOUR.format(unix * 1000));
+/** "4 p.m.", and "noon" / "midnight" as a newspaper writes them. */
+export function hourLabel(unix: number): string {
+  const text = HOUR.format(unix * 1000);
+  return text === "12 PM" ? "noon" : text === "12 AM" ? "midnight" : ap(text);
+}
+
+/** 511WI's "WI-29" / "US-51-BR" the way readers say them: "WIS 29", "US 51 Business". */
+export const roadLabel = (roadway: string) =>
+  roadway
+    .replace(/-BR\b/g, " Business")
+    .replace(/\bWI-/g, "WIS ")
+    .replace(/\bUS-/g, "US ");
 export const weekday = (unix: number) => WEEKDAY.format(unix * 1000);
 export const dayKey = (unix: number) => DAY_KEY.format(unix * 1000);
 
@@ -174,9 +184,20 @@ export function verdict(areas: Area[], events: RoadEvent[], outlook: Hour[] | nu
           ? `${amount.charAt(0).toUpperCase()}${amount.slice(1)} more snow expected in Wausau over the next 24 hours.`
           : `Snow is forecast in Wausau from about ${when(first.t, nowMs)}: ${amount} in 24 hours.`,
       );
-    } else if (level === "good") {
-      parts.push("No snow in the Wausau forecast for the next 24 hours.");
+    } else {
+      // Nothing in the next day: say when the next snow is, if the outlook reaches it.
+      const later = outlook.slice(24).find((h) => h.snow >= 0.05 || h.ice > 0);
+      if (later) parts.push(`Next snow in the Wausau forecast: about ${when(later.t, nowMs)}.`);
+      else if (level === "good") parts.push(`No snow in the Wausau forecast through ${weekday(outlook.at(-1)!.t)}.`);
     }
   }
   return { level, headline, detail: parts.join(" ") };
+}
+
+/** The most snow any town on a route expects in the next 24 hours, for its card. */
+export function snowAhead(area: Area): { inches: number; town: string } | null {
+  const stops = area.strip?.stops.filter((s) => s.forecast) ?? [];
+  if (stops.length === 0) return null;
+  const most = stops.reduce((a, b) => (b.forecast!.snow > a.forecast!.snow ? b : a));
+  return { inches: most.forecast!.snow, town: most.name };
 }

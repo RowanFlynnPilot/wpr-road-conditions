@@ -4,6 +4,7 @@ import {
   CONDITION_TEXT,
   WX_LABEL,
   ago,
+  roadLabel,
   snowShort,
   when,
 } from "../conditions";
@@ -36,6 +37,32 @@ function Breakdown({ area }: { area: Area }) {
         <li key={c}>
           <span className="swatch" style={{ background: CONDITION_COLOR[c] }} />
           <strong>{Math.round(area.miles[c])} mi</strong> {c.toLowerCase()}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** For the county, which has no single line of travel: one chip per highway, worst report first. */
+function Highways({ segments }: { segments: Segment[] }) {
+  const worst = new Map<string, Segment["condition"]>();
+  for (const segment of segments) {
+    const seen = worst.get(segment.roadway);
+    if (!seen || CONDITION_ORDER.indexOf(segment.condition) < CONDITION_ORDER.indexOf(seen)) {
+      worst.set(segment.roadway, segment.condition);
+    }
+  }
+  const rows = [...worst].sort(
+    ([a, ca], [b, cb]) =>
+      CONDITION_ORDER.indexOf(ca) - CONDITION_ORDER.indexOf(cb) || a.localeCompare(b, "en", { numeric: true }),
+  );
+  return (
+    <ul className="highways" aria-label="Worst reported condition on each highway">
+      {rows.map(([roadway, condition]) => (
+        <li key={roadway} className={condition === "Normal" ? "highway" : "highway highway--flag"}>
+          <span className="swatch" style={{ background: CONDITION_COLOR[condition] }} />
+          <span className="highway__name">{roadLabel(roadway)}</span>
+          <span className="highway__cond">{condition}</span>
         </li>
       ))}
     </ul>
@@ -105,7 +132,7 @@ function Stretches({ area, segments, now }: { area: Area; segments: Segment[]; n
           <tbody>
             {rows.map((segment) => (
               <tr key={segment.id}>
-                <td className="mono">{segment.roadway}</td>
+                <td className="mono">{roadLabel(segment.roadway)}</td>
                 <td>{place(segment)}</td>
                 <td>
                   <span className="cond">
@@ -142,6 +169,7 @@ export function RouteSheet({ area, segments, events, cameras, now, daylight, onC
       </header>
       {area.strip && <RouteStrip strip={area.strip} events={events} cameras={cameras} onCamera={onCamera} />}
       <Breakdown area={area} />
+      {!area.strip && <Highways segments={segments} />}
       <Towns area={area} now={now} daylight={daylight} />
       <Stretches area={area} segments={segments} now={now} />
     </section>

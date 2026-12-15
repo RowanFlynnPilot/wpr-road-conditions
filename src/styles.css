@@ -250,9 +250,10 @@ button {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 28px 40px;
+  align-items: center;
+  gap: 28px 36px;
   margin: 0 -16px;
-  padding: clamp(24px, 5vw, 44px) clamp(18px, 4vw, 40px) clamp(30px, 5vw, 46px);
+  padding: clamp(24px, 4vw, 40px) clamp(18px, 4vw, 40px) 30px;
   background: var(--spruce);
   color: #f3efe4;
 }
@@ -362,35 +363,104 @@ button {
   }
 }
 
-.now {
-  align-self: center;
-  min-width: 200px;
-  padding-left: 32px;
-  border-left: 1px solid rgb(255 255 255 / 0.18);
+.hub {
+  width: 310px;
+  height: auto;
+  overflow: visible;
 }
 
-.now__label {
-  color: var(--accent);
-  font-size: 0.72rem;
+.hub__route {
+  cursor: pointer;
+  outline: none;
+}
+
+.hub__hit {
+  stroke: transparent;
+  stroke-width: 26;
+}
+
+.hub__casing {
+  stroke: #f3efe4;
+  stroke-width: 9;
+  stroke-linecap: round;
+  transition: stroke-width 0.18s var(--ease);
+}
+
+.hub__span {
+  stroke-width: 5.5;
+  stroke-linecap: butt;
+  pointer-events: none;
+}
+
+.hub__stop {
+  fill: var(--spruce);
+  stroke: #f3efe4;
+  stroke-width: 1.6;
+  pointer-events: none;
+}
+
+.hub__label {
+  fill: #c3c6bd;
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  transition: fill 0.15s;
+}
+
+.hub__route:hover .hub__casing,
+.hub__route:focus-visible .hub__casing,
+.hub__route--active .hub__casing {
+  stroke-width: 12;
+}
+
+.hub__route:hover .hub__label,
+.hub__route:focus-visible .hub__label,
+.hub__route--active .hub__label {
+  fill: #fff;
+}
+
+.hub__route:focus-visible .hub__casing {
+  stroke: var(--accent);
+}
+
+.hub__home {
+  fill: #f3efe4;
+  stroke: var(--spruce);
+  stroke-width: 3;
+}
+
+.hub__label--home {
+  fill: var(--accent);
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+
+/* Wausau's weather, as a bar across the foot of the hero. */
+.now {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 22px;
+  padding: 16px 0 10px;
+  border-top: 1px solid rgb(255 255 255 / 0.18);
 }
 
 .now__temp {
   font-family: var(--serif);
   font-variation-settings: "opsz" 144;
-  font-size: 4.4rem;
+  font-size: 3rem;
   font-weight: 500;
   line-height: 1;
-  margin: 4px 0 2px;
 }
 
 .now__temp span {
-  font-size: 1.2rem;
+  font-size: 1rem;
   font-weight: 400;
   vertical-align: top;
-  margin-left: 4px;
+  margin-left: 3px;
   color: #c3c6bd;
 }
 
@@ -398,21 +468,29 @@ button {
   font-weight: 600;
 }
 
-.now__facts {
-  display: grid;
-  gap: 3px;
-  margin-top: 12px;
-  font-size: 0.84rem;
+.now__label {
+  display: block;
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 
-.now__facts div {
+.now__facts {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 26px;
+  margin-left: auto;
+  font-size: 0.86rem;
 }
 
 .now__facts dt {
-  width: 5.2em;
   color: #a9b0a8;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 /* --- Sponsor --------------------------------------------------------------- */
@@ -474,6 +552,44 @@ button {
 .sponsor__tagline span {
   color: var(--muted);
   font-size: 0.82rem;
+}
+
+.sponsor--open {
+  border-style: dashed;
+  border-top: 1px dashed var(--muted);
+  border-color: var(--muted);
+  background: transparent;
+  padding: 10px 14px 10px 18px;
+}
+
+.sponsor__pitch {
+  display: grid;
+  flex: 1 1 280px;
+  font-size: 0.92rem;
+  line-height: 1.35;
+}
+
+.sponsor__pitch span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.sponsor__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--spruce);
+  color: #fff;
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.sponsor__cta:hover {
+  background: var(--teal-dark);
 }
 
 /* --- Alerts ---------------------------------------------------------------- */
@@ -546,9 +662,28 @@ button {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.routes li {
+  animation: rise 0.4s var(--ease) backwards;
+}
+
+.route__snow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-top: 7px;
+  border-top: 1px solid var(--rule-soft);
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.route__snow--some {
+  color: var(--ink);
+  font-weight: 700;
+}
+
 .route {
   display: grid;
-  grid-template-rows: auto 1fr auto auto;
+  grid-template-rows: auto 1fr auto auto auto;
   gap: 8px;
   width: 100%;
   height: 100%;
@@ -821,6 +956,45 @@ button {
 
 .breakdown strong {
   color: var(--ink);
+}
+
+.highways {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.highway {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0 8px;
+  padding: 8px 12px;
+  background: var(--wash);
+  border-radius: 8px;
+}
+
+.highway__name {
+  font-family: var(--serif);
+  font-size: 1.02rem;
+  font-weight: 600;
+}
+
+.highway__cond {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.highway--flag {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  background: var(--paper);
+}
+
+.highway--flag .highway__cond {
+  color: var(--ink);
+  font-weight: 700;
 }
 
 .towns {
@@ -1315,8 +1489,7 @@ button {
   fill: var(--teal-dark);
 }
 
-.chart text.chart__none,
-.chart text.chart__axis {
+.chart text.chart__none {
   font-size: 11px;
 }
 
@@ -1675,33 +1848,18 @@ button {
 }
 
 /* --- Smaller screens ------------------------------------------------------- */
-@media (max-width: 760px) {
+@media (max-width: 860px) {
   .hero {
     grid-template-columns: 1fr;
   }
 
-  .now {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    align-items: center;
-    gap: 0 18px;
-    padding: 18px 0 0;
-    border-left: 0;
-    border-top: 1px solid rgb(255 255 255 / 0.18);
+  .hub {
+    justify-self: center;
+    width: min(330px, 86vw);
   }
+}
 
-  .now__label {
-    grid-column: 1 / -1;
-  }
-
-  .now__temp {
-    grid-row: 2 / 4;
-    font-size: 3.6rem;
-  }
-
-  .now__facts {
-    margin-top: 4px;
-  }
+@media (max-width: 760px) {
 
   .routes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1730,6 +1888,15 @@ button {
 
   .hero__src {
     display: none;
+  }
+
+  .now__facts {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .highways {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .route {
