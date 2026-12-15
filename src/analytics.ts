@@ -1,41 +1,68 @@
-// Privacy-light analytics, the same arrangement as WPR's sports trackers: load
-// Plausible (cookieless, no consent banner) only if a domain is configured, and
-// expose `track` for sponsor clicks and engagement. With `domain` set to "" every
-// function here is a no-op and no script loads.
+// Visit counting, into Wausau Pilot & Review's own Google Analytics 4 property
+// (the ID wausaupilotandreview.com itself uses), the same arrangement as the
+// Care Ledger and Property Transactions tools. Page views are a sponsor's
+// impressions; `sponsor_click` is their click-through. Hits from this page carry
+// the rowanflynnpilot.github.io hostname, so they can be told apart from the
+// WordPress page that frames it (which the site counts itself).
 //
-// Page views are a sponsor's impressions; "Sponsor Click" is their click-through.
-// Data only flows once the domain is a site in WPR's Plausible account; until
-// then events are sent and dropped.
-export const ANALYTICS = {
-  domain: "rowanflynnpilot.github.io",
-  src: "https://plausible.io/js/script.js",
-};
+// Set up to learn which features get used and nothing about who used them:
+//  - no cookies and no stored visitor ID (analytics storage is denied, so
+//    Google gets cookieless pings and no consent banner is needed, inside the
+//    WordPress frame or out of it);
+//  - no advertising features, signals or personalization;
+//  - nothing at all for a browser that sends Do Not Track or Global Privacy
+//    Control, or on a local or test address.
+// Set ID to "" to turn it off entirely.
+const ID = "G-CXWNY53DN1";
 
-type Plausible = ((event: string, options?: { props: Record<string, string> }) => void) & { q?: unknown[] };
 declare global {
   interface Window {
-    plausible?: Plausible;
+    dataLayer?: unknown[];
   }
+}
+
+const off =
+  !ID ||
+  /^(localhost|127\.0\.0\.1|\[::1\])$|\.(localhost|test)$/.test(location.hostname) ||
+  location.protocol === "file:" ||
+  navigator.doNotTrack === "1" ||
+  (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
+
+// gtag reads the `arguments` object itself, not an array, so this cannot be an arrow function.
+function gtag(..._args: unknown[]): void {
+  // eslint-disable-next-line prefer-rest-params
+  (window.dataLayer = window.dataLayer || []).push(arguments);
 }
 
 let started = false;
 
 export function initAnalytics(): void {
-  if (started || !ANALYTICS.domain) return;
+  if (started || off) return;
   started = true;
-  // Queue stub, so an event fired before the script loads is not lost.
-  window.plausible =
-    window.plausible ||
-    function (...args: unknown[]) {
-      (window.plausible!.q = window.plausible!.q || []).push(args);
-    };
+  gtag("consent", "default", {
+    ad_storage: "denied",
+    ad_user_data: "denied",
+    ad_personalization: "denied",
+    analytics_storage: "denied",
+  });
+  gtag("js", new Date());
+  gtag("config", ID, {
+    allow_google_signals: false,
+    allow_ad_personalization_signals: false,
+    // WPR's property scans pages for "user-provided data" and found the
+    // newsroom's own address in another tool's footer. Not here.
+    allow_enhanced_conversions: false,
+    page_location: location.origin + location.pathname,
+    // Framed in an article (the WordPress embed) or opened on its own.
+    embedded: window.self !== window.top ? "yes" : "no",
+  });
   const script = document.createElement("script");
-  script.defer = true;
-  script.src = ANALYTICS.src;
-  script.setAttribute("data-domain", ANALYTICS.domain);
+  script.async = true;
+  script.src = `https://www.googletagmanager.com/gtag/js?id=${ID}`;
   document.head.appendChild(script);
 }
 
-export function track(event: string, props?: Record<string, string>): void {
-  window.plausible?.(event, props ? { props } : undefined);
+/** Events: sponsor_click, sponsor_inquiry, route_select, camera_open. */
+export function track(event: string, params: Record<string, string> = {}): void {
+  if (!off) gtag("event", event, params);
 }

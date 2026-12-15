@@ -11,13 +11,16 @@ createRoot(document.getElementById("root")!).render(
 );
 
 // When embedded, tell the host page how tall the content is so the iframe can
-// size itself (same message shape as WPR's other embeds; see README). The
-// height is not sensitive, hence targetOrigin "*".
+// size itself; public/embed.js on the host side applies it. The height is not
+// sensitive, hence targetOrigin "*".
 if (window.parent !== window) {
-  new ResizeObserver(() => {
-    window.parent.postMessage(
-      { source: "wpr-road-conditions", height: document.documentElement.offsetHeight },
-      "*",
-    );
-  }).observe(document.documentElement);
+  const report = () => {
+    const height = document.documentElement.offsetHeight;
+    if (height > 0) window.parent.postMessage({ source: "wpr-road-conditions", height }, "*");
+  };
+  new ResizeObserver(report).observe(document.documentElement);
+  // embed.js asks again once it has loaded, in case it missed the first report.
+  window.addEventListener("message", (event) => {
+    if (event.source === window.parent && event.data === "wpr-road-conditions?") report();
+  });
 }

@@ -20,7 +20,7 @@ function OpenSlot() {
   // A desk with no mail app does nothing on a mailto click, so the address is
   // also copied and the button says so.
   const onClick = () => {
-    track("Sponsor Inquiry", { slot: "header" });
+    track("sponsor_inquiry", { slot: "header" });
     navigator.clipboard
       ?.writeText(SALES_EMAIL)
       .then(() => {
@@ -60,7 +60,7 @@ export function SponsorBanner() {
         href={IS_DEMO ? INQUIRY : tagged(sponsor.url)}
         target="_blank"
         rel="noopener noreferrer sponsored"
-        onClick={() => track("Sponsor Click", { slot: "header", sponsor: sponsor.name })}
+        onClick={() => track("sponsor_click", { slot: "header", sponsor: sponsor.name })}
       >
         <span className="sponsor__label">Presented by</span>
         {sponsor.logoUrl ? (

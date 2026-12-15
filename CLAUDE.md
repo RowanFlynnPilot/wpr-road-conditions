@@ -41,8 +41,12 @@ never waits on a forecast.
   condition colors, clickable. Spoke geometry is hand-placed per route id; a new route needs a spoke.
 - `src/sponsor.ts` — single "Presented by" slot; while `null` the slot shows a "Sponsorship available"
   card; `?demo` previews a sold slot
-- `src/analytics.ts` — Plausible (cookieless), same domain setting as the sports trackers; `domain: ""`
-  turns it off. Events: `Sponsor Click`, `Sponsor Inquiry`, `Route`, `Camera`
+- `src/analytics.ts` — Google Analytics 4 on WPR's own site property (`G-CXWNY53DN1`, the same as the
+  Care Ledger and Property Transactions tools), cookieless, off on localhost and for Do Not Track.
+  Hits carry the `rowanflynnpilot.github.io` hostname. Events: `sponsor_click`, `sponsor_inquiry`,
+  `route_select`, `camera_open`
+- `public/embed.js`, `embed.txt`, `embed-test.html` — host side of the WordPress embed. The snippet
+  must stay free of inline JavaScript: WPR's WordPress blocks the save ("not a valid JSON response")
 - `scripts/og-card.py` — regenerates `public/og-card.png`, the share card (needs Pillow)
 - `.claude/launch.json` — dev server for the in-app browser preview (port 5183)
 
@@ -120,10 +124,10 @@ from the optional sources. The selected area is in the URL hash (`#north`).
 
 ## Still to decide
 
-- The page posts its height to the parent (`{source: "wpr-road-conditions", height}`, same shape as
-  marathon-tif). The WordPress embed needs the listener from the README for it to take effect.
-- Analytics events are sent to Plausible but dropped until `rowanflynnpilot.github.io` is confirmed as a
-  site in WPR's Plausible account. Check that before quoting numbers to a sponsor.
+- The page posts its height to the parent (`{source: "wpr-road-conditions", height}`); `public/embed.js`
+  applies it. Not yet pasted into a real WordPress post.
+- Analytics: confirm in GA4 (filter hostname `rowanflynnpilot.github.io`) that hits arrive before
+  quoting numbers to a sponsor.
 - On touch screens one finger scrolls the page and two move the map (`dragging` off for coarse
   pointers). Still worth a check on a real phone.
 - Cameras whose stream is down return a "stream not available" still; the page cannot tell and shows it.

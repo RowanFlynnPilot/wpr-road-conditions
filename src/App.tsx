@@ -109,18 +109,26 @@ export function App() {
   const select = (id: string) => {
     setWanted(id);
     history.replaceState(null, "", `#${id}`);
-    track("Route", { area: id });
+    track("route_select", { area: id });
   };
   // From the hero graphic: select, then bring the route's panel into view.
   const pick = (id: string) => {
     select(id);
-    requestAnimationFrame(() =>
-      document.querySelector(".routes")?.scrollIntoView({ behavior: "smooth", block: "start" }),
-    );
+    requestAnimationFrame(() => {
+      const target = document.querySelector(".routes");
+      if (!target) return;
+      // Embedded, the frame is full height and cannot scroll; the host page does it (embed.js).
+      if (window.parent !== window) {
+        const scrollTo = target.getBoundingClientRect().top + window.scrollY;
+        window.parent.postMessage({ source: "wpr-road-conditions", scrollTo }, "*");
+      } else {
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
   };
   const openCamera = (id: number | null) => {
     setCameraId(id);
-    if (id !== null) track("Camera", { id: String(id) });
+    if (id !== null) track("camera_open", { camera: String(id) });
   };
   const stale = now / 1000 - data.generatedAt > STALE_SECONDS;
   const daylight = now / 1000 >= data.sun.rise && now / 1000 < data.sun.set;
