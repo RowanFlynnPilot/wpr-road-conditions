@@ -26,6 +26,7 @@ from .config import (
     ROUTES,
     RWIS_MAX_AGE_SECONDS,
     RWIS_MAX_MILES_OFF_ROUTE,
+    SIGN_FILLER,
     STOP_WINDOW_HOURS,
     STOPS,
     WAUSAU,
@@ -255,7 +256,7 @@ def build_stations(raw: dict, now: int) -> list[dict]:
 
 
 def build_signs(raw: list[dict]) -> list[dict]:
-    """Overhead message signs that are showing something right now."""
+    """Overhead message signs that are showing something other than filler right now."""
     signs = []
     for item in raw:
         pages = [
@@ -263,7 +264,7 @@ def build_signs(raw: list[dict]) -> list[dict]:
             for message in item["Messages"]
             if message and message.strip() != "NO_MESSAGE"
         ]
-        pages = [page for page in pages if page]
+        pages = [page for page in pages if page and not SIGN_FILLER.issuperset(page)]
         if not pages:
             continue
         lat, lon = item["Latitude"], item["Longitude"]
