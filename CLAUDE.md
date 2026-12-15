@@ -6,7 +6,7 @@ travel corridors out of Wausau. Embedded in WordPress by iframe.
 ## Pipeline
 
 ```
-scraper/fetch.py (GitHub Actions, every 10 min)
+scraper/fetch.py (GitHub Actions, about every 10 min)
   -> required: 511WI winter roads + events + cameras, NWS active alerts
   -> optional: NWS forecast grids (15 towns), Wausau airport observation, NWS storm severity
      index, roadside sensors (Iowa Environmental Mesonet), 511WI message signs
@@ -15,7 +15,10 @@ scraper/fetch.py (GitHub Actions, every 10 min)
   -> vite build -> GitHub Pages -> WordPress iframe
 ```
 
-One workflow (`.github/workflows/deploy.yml`) fetches, builds and deploys on every run. Data is
+One workflow (`.github/workflows/deploy.yml`) fetches, builds and deploys on every run. GitHub
+throttles scheduled runs badly (the 10-minute cron did not fire once in the repo's first two hours),
+so each run's `next` job waits eight minutes and dispatches the following run itself; the cron is only
+the safety net that restarts that chain. Data is
 never committed. If the fetch or build raises, the run fails, the last good deploy stays live, and
 the page shows its own "more than 30 minutes old" warning. There is no cached fallback.
 
@@ -136,7 +139,6 @@ from the optional sources. The selected area is in the URL hash (`#north`).
 - An NWS outage currently fails the whole run, so road data stops updating too (fail-fast by design; revisit if it bites).
 
 - Map tiles are OpenStreetMap's public tile server. Fine for launch; a storm-day traffic spike may need a tile provider with a real quota.
-- GitHub disables scheduled workflows after 60 days without repo activity, and cron runs can start late under load.
 - Sponsor: fill `src/sponsor.ts` once sold.
 
 ## Design system

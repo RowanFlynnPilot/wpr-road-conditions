@@ -1,5 +1,11 @@
 name: Fetch and deploy
 
+# Cadence. The cron is a WAKE-UP, not the update rate: GitHub throttles scheduled runs (on the
+# day this repo was created the 10-minute cron did not fire once in two hours; a sibling repo's
+# */15 fired every 2-5 hours). So each run ends by starting the next one itself, about ten
+# minutes on (the `next` job). workflow_dispatch runs are not throttled, and a workflow may
+# dispatch itself with its own token. The cron only restarts the chain if it ever breaks.
+# Public repo: the waiting runner's time is free.
 on:
   schedule:
     # Off the :00/:10 marks, where GitHub's scheduler is most congested.
@@ -14,13 +20,13 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # On the job, not the workflow, so a push never queues behind another run's `next` wait.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -50,3 +56,33 @@ jobs:
           path: dist
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # Keeps the page fresh: wait, then start the next run. Runs even when the deploy failed (a
+  # 511WI outage should not stop the retries). If a newer run has started meanwhile (a push,
+  # the cron, a manual run), that one carries the chain and this one bows out, so there is
+  # only ever one chain.
+  next:
+    needs: deploy
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Wait for the next update
+        run: sleep 480
+      - name: Start the next run, unless a newer one already has
+        run: |
+          newest=$(gh run list --workflow deploy.yml --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ "$newest" != "$GITHUB_RUN_ID" ]; then
+            echo "Run $newest is newer; it carries the chain."
+            exit 0
+          fi
+          gh workflow run deploy.yml --ref main
+      # GitHub disables `schedule` triggers after 60 days without repo activity; re-enabling
+      # resets that timer, so the cron stays available as the chain's safety net.
+      - name: Keep the schedule enabled
+        run: gh api -X PUT "repos/$GH_REPO/actions/workflows/deploy.yml/enable"
