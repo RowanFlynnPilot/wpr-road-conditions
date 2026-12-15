@@ -154,7 +154,21 @@ _STORM = {
     "GRB/44,23": (31, 1.5, 3), "GRB/66,20": (32, 0.6, 5),
 }
 
+def _image(image_id: int, url: str | None, **over) -> dict:
+    return {"id": image_id, "imageUrl": f"/map/Cctv/{image_id}", "videoUrl": url,
+            "videoType": "application/x-mpegURL", "isVideoAuthRequired": False,
+            "videoDisabled": False, "disabled": False, "blocked": False, **over}
+
+
+_STREAM = "https://cctv1.dot.wi.gov/rtplive/CCTV-37-0004/playlist.m3u8"
+
 EXTRAS = {
+    # 511WI's camera listing: one site per camera, each with the still and its live stream.
+    "streams": [
+        {"id": 1, "images": [_image(901, _STREAM)]},
+        {"id": 2, "images": [_image(902, _STREAM)]},
+        {"id": 3, "images": [_image(903, _STREAM)]},
+    ],
     "grids": {grid: _grid(*profile) for grid, profile in _STORM.items()},
     "observation": {"properties": {
         "timestamp": datetime.fromtimestamp(NOW - 900, timezone.utc).isoformat(),

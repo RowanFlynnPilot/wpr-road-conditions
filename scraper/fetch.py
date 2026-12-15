@@ -3,7 +3,8 @@
 Usage (from the repo root):  python -m scraper.fetch
 Requires the WI511_KEY environment variable. A failure in a required source
 (511WI roads, events, cameras; NWS alerts) exits non-zero. Optional sources
-(forecasts, observation, roadside sensors, message signs, storm severity) are
+(forecasts, observation, roadside sensors, message signs, storm severity, camera
+video streams) are
 logged and left out.
 """
 import json
@@ -33,6 +34,24 @@ def get(url: str, params: dict | None = None):
     response = requests.get(url, params=params, headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT)
     response.raise_for_status()
     return response.json()
+
+
+# 511WI's own camera list page reads this. The keyed API gives each camera's still;
+# only this listing gives its live video address. Undocumented, hence optional.
+CAMERA_LIST = "https://511wi.gov/List/GetData/Cameras"
+CAMERA_LIST_PAGE = 100  # the endpoint caps a page at 100 whatever is asked for
+
+
+def fetch_streams() -> list[dict]:
+    sites = []
+    for start in range(0, 20 * CAMERA_LIST_PAGE, CAMERA_LIST_PAGE):
+        query = {"columns": [{"data": None, "name": ""}], "order": [], "start": start,
+                 "length": CAMERA_LIST_PAGE, "search": {"value": ""}}
+        page = get(CAMERA_LIST, {"query": json.dumps(query), "lang": "en"})["data"]
+        sites += page
+        if len(page) < CAMERA_LIST_PAGE:
+            break
+    return sites
 
 
 def optional(name: str, fetch):
@@ -72,6 +91,7 @@ def fetch_extras(key: dict) -> dict:
         "observation": optional("Wausau observation", lambda: get(f"{NWS}/stations/KAUW/observations/latest")),
         "rwis": optional("roadside sensors", lambda: get(IEM_RWIS)),
         "signs": optional("message signs", lambda: get(f"{WI511}/v2/get/messagesigns", key)),
+        "streams": optional("camera video streams", fetch_streams),
         "wssi": wssi if all(wssi.values()) else None,
     }
 
@@ -105,7 +125,7 @@ def main() -> None:
         f"Wrote {OUTPUT}: {len(data['segments'])} segments, {len(data['events'])} events, "
         f"{len(data['cameras'])} cameras, {len(data['alerts'])} alerts, "
         f"{len(data['outlook'] or [])} outlook hours, {len(data['stations'])} sensors, "
-        f"{len(data['signs'])} signs"
+        f"{len(data['signs'])} signs, {sum(1 for c in data['cameras'] if c['videoUrl'])} live streams"
     )
 
 

@@ -1660,8 +1660,9 @@ button {
 /* --- Cameras --------------------------------------------------------------- */
 .cameras {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 12px;
+  /* WisDOT's stills are 352px wide; cards near that size show them sharp. */
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 10px;
 }
 
 .camera {
@@ -1684,10 +1685,48 @@ button {
   box-shadow: 0 8px 18px -12px rgb(22 48 44 / 0.6);
 }
 
+.camera__frame {
+  position: relative;
+  display: block;
+  overflow: hidden;
+}
+
+.camera__live {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px 2px 6px;
+  border-radius: 4px;
+  background: rgb(16 22 20 / 0.78);
+  color: #fff;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.camera__live::before,
+.lightbox__live {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ff5a4f;
+}
+
+.lightbox__live {
+  margin-right: 6px;
+  animation: pulse 1.8s ease-in-out infinite;
+}
+
 .camera img {
   display: block;
   width: 100%;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 352 / 259;
   object-fit: cover;
   background: var(--rule-soft);
   transition: scale 0.4s var(--ease);
@@ -1700,15 +1739,16 @@ button {
 .camera__name {
   position: relative;
   display: block;
-  padding: 9px 12px 10px;
+  padding: 8px 10px 9px;
   background: var(--paper);
-  font-size: 0.86rem;
+  font-size: 0.8rem;
   font-weight: 600;
   line-height: 1.3;
 }
 
 .lightbox {
-  width: min(920px, 94vw);
+  /* Twice the source width: as large as a 352px picture can go before it turns to mush. */
+  width: min(704px, 94vw);
   max-width: none;
   padding: 0;
   border: 0;
@@ -1722,12 +1762,18 @@ button {
   background: rgb(12 22 20 / 0.82);
 }
 
-.lightbox img {
+.lightbox img,
+.lightbox video {
   display: block;
   width: 100%;
-  max-height: min(76vh, 640px);
+  aspect-ratio: 352 / 259;
+  max-height: 76vh;
   object-fit: contain;
   background: #000;
+}
+
+.lightbox video {
+  aspect-ratio: 352 / 240;
 }
 
 .lightbox figcaption {

@@ -11,6 +11,7 @@ Everything in `extras` (forecasts, the Wausau observation, roadside sensors,
 message signs, storm severity) is optional: a missing key produces null or an
 empty list and the page hides that piece.
 """
+import re
 from datetime import datetime, timedelta, timezone
 
 from . import geo, polyline, roads, weather
@@ -110,7 +111,28 @@ def build_events(raw: list[dict]) -> list[dict]:
     return events
 
 
-def build_cameras(raw: list[dict]) -> list[dict]:
+STREAM_URL = re.compile(r"https://[a-z0-9-]+\.dot\.wi\.gov/[A-Za-z0-9/_-]+\.m3u8")
+
+
+def build_streams(sites: list[dict]) -> dict[str, str]:
+    """Live video address for each camera still, keyed by the still's own address
+    (".../map/Cctv/937"). Only WisDOT's own HTTPS streams that need no sign-in."""
+    streams = {}
+    for site in sites:
+        for image in site["images"]:
+            url = image["videoUrl"]
+            if not url or image["videoDisabled"] or image["isVideoAuthRequired"] or image["disabled"] or image["blocked"]:
+                continue
+            if image["videoType"] != "application/x-mpegURL":
+                continue
+            if not STREAM_URL.fullmatch(url):
+                continue
+            streams[image["imageUrl"].rsplit("/", 1)[-1]] = url
+    return streams
+
+
+def build_cameras(raw: list[dict], streams: dict[str, str] | None = None) -> list[dict]:
+    streams = streams or {}
     cameras = []
     for item in raw:
         lat, lon = item["Latitude"], item["Longitude"]
@@ -128,6 +150,7 @@ def build_cameras(raw: list[dict]) -> list[dict]:
             "lon": lon,
             "areas": areas,
             "imageUrl": views[0]["Url"],
+            "videoUrl": streams.get(views[0]["Url"].rsplit("/", 1)[-1]),
         })
     return cameras
 
@@ -302,7 +325,7 @@ def build(
     extras = extras or {}
     segments = build_segments(winter)
     built_events = build_events(events)
-    built_cameras = build_cameras(cameras)
+    built_cameras = build_cameras(cameras, build_streams(extras["streams"]) if extras.get("streams") else None)
     alerts = build_alerts(nws)
     forecasts = build_forecasts(extras.get("grids") or {}, now)
     strips = {

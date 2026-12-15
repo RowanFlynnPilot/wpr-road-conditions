@@ -124,6 +124,8 @@ export interface Camera {
   lon: number;
   areas: string[];
   imageUrl: string;
+  /** WisDOT's live HLS stream for this camera, when 511WI lists one. */
+  videoUrl: string | null;
 }
 
 export interface Alert {

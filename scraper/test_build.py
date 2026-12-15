@@ -243,3 +243,29 @@ def test_a_broken_required_source_is_still_fatal():
     winter[0]["Overall Condition"] = "Slippery"
     with pytest.raises(ValueError, match="Unknown winter road condition"):
         build_safely({"winter": winter, "events": sample.EVENTS, "cameras": sample.CAMERAS, "nws": sample.NWS}, {}, now=sample.NOW)
+
+
+def test_camera_carries_its_live_stream():
+    built = build(sample.WINTER, sample.EVENTS, sample.CAMERAS, sample.NWS, now=sample.NOW,
+                  extras={"streams": sample.EXTRAS["streams"]})
+    assert built["cameras"][0]["videoUrl"] == "https://cctv1.dot.wi.gov/rtplive/CCTV-37-0004/playlist.m3u8"
+
+
+def test_camera_without_stream_listing_has_no_video():
+    built = build(sample.WINTER, sample.EVENTS, sample.CAMERAS, sample.NWS, now=sample.NOW)
+    assert built["cameras"][0]["videoUrl"] is None
+
+
+@pytest.mark.parametrize("image", [
+    sample._image(901, "http://cctv1.dot.wi.gov/rtplive/CCTV-37-0004/playlist.m3u8"),  # not https
+    sample._image(901, "https://example.com/rtplive/x/playlist.m3u8"),  # not WisDOT's
+    sample._image(901, "https://cctv1.dot.wi.gov/rtplive/x/playlist.m3u8?next=javascript:1"),
+    sample._image(901, sample._STREAM, videoDisabled=True),
+    sample._image(901, sample._STREAM, isVideoAuthRequired=True),
+    sample._image(901, sample._STREAM, videoType="video/mp4"),
+    sample._image(901, None),
+])
+def test_stream_left_out_unless_it_is_an_open_wisdot_hls_stream(image):
+    built = build(sample.WINTER, sample.EVENTS, sample.CAMERAS, sample.NWS, now=sample.NOW,
+                  extras={"streams": [{"id": 1, "images": [image]}]})
+    assert built["cameras"][0]["videoUrl"] is None

@@ -9,7 +9,7 @@ travel corridors out of Wausau. Embedded in WordPress by iframe.
 scraper/fetch.py (GitHub Actions, about every 10 min)
   -> required: 511WI winter roads + events + cameras, NWS active alerts
   -> optional: NWS forecast grids (15 towns), Wausau airport observation, NWS storm severity
-     index, roadside sensors (Iowa Environmental Mesonet), 511WI message signs
+     index, roadside sensors (Iowa Environmental Mesonet), 511WI message signs, camera video streams
   -> scraper/build.py filters to coverage and summarizes each area (county + routes)
   -> public/data/conditions.json (gitignored, never committed)
   -> vite build -> GitHub Pages -> WordPress iframe
@@ -76,7 +76,15 @@ python -m scraper.fetch; npm run dev                           # real data
   Cameras: "I-39/US 51", "WIS 29", "I-39/90/94". `scraper/roads.py` normalizes all of them to tokens.
 - Event types seen: roadwork, closures, accidentsAndIncidents, specialEvents (undocumented).
   `County` can be null (events) or "" (cameras). Directions are single letters in mixed case.
-- Camera `Views[].Url` (`https://511wi.gov/map/Cctv/{id}`) is a direct image.
+- Camera `Views[].Url` (`https://511wi.gov/map/Cctv/{id}`) is a direct image, 352x259 for a working
+  camera. A camera that is down returns a 1920x1166 "stream not available" card at the same address;
+  the page tells them apart by that size and hides the dead ones.
+- Live video: the keyed API does not carry it. 511WI's own camera page reads
+  `https://511wi.gov/List/GetData/Cameras` (no key, undocumented, 100 rows a page), whose
+  `images[].videoUrl` is an HLS stream on `cctv1.dot.wi.gov` (352x240, CORS open, no sign-in).
+  `fetch.fetch_streams` reads it as an optional source; `build.build_streams` keeps only open WisDOT
+  HTTPS streams. The viewer plays it with hls.js, loaded only when a camera is opened, and falls back
+  to the still. Never autoplay streams in the grid: that is WisDOT's bandwidth.
 
 ## Verified against a real pull (Dec 15, 2026)
 
@@ -133,7 +141,6 @@ from the optional sources. The selected area is in the URL hash (`#north`).
   quoting numbers to a sponsor.
 - On touch screens one finger scrolls the page and two move the map (`dragging` off for coarse
   pointers). Still worth a check on a real phone.
-- Cameras whose stream is down return a "stream not available" still; the page cannot tell and shows it.
 - 511WI statewide alerts and travel times are fetched by the probe only. Decide after seeing a real pull.
 - Scheduled (WZDx) closures show as "scheduled" even while in effect; the tool does not parse their hours to say whether one is active right now.
 - An NWS outage currently fails the whole run, so road data stops updating too (fail-fast by design; revisit if it bites).
