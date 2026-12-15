@@ -216,7 +216,7 @@ def test_stations_keep_only_fresh_ones_near_coverage(full):
     assert by_id["WI117"]["name"] == "I-39 @ CTH N Wausau" and by_id["WI117"]["temp"] == 26
 
 
-def test_signs_drop_blank_ones_and_split_lines(full):
+def test_signs_drop_blank_and_filler_and_split_lines(full):
     by_id = {s["id"]: s for s in full["signs"]}
     assert set(by_id) == {"NC--101", "NC--102"}
     assert by_id["NC--101"]["pages"] == [["WINTER STORM WARNING", "REDUCE SPEED", "ALLOW EXTRA TIME"]]

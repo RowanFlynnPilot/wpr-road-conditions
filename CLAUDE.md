@@ -91,9 +91,8 @@ Still unverified:
 - Radar: IEM NEXRAD tiles, loaded by the browser. Off by default unless there is an alert or snow
   falling, because base reflectivity shows ground clutter around the radar sites on a clear day.
 
-Not verified (no key on this machine when they were added): the message signs response. It was built
-from 511WI's documented shape, is optional, and `python -m scraper.probe` prints the real thing. The
-probe also prints 511WI alerts and travel times, which are not on the page yet.
+Message signs were confirmed on the first deployed run (13 in coverage). Most boards idle on
+"KNOW BEFORE YOU GO / 511WI.GOV"; `config.SIGN_FILLER` drops those pages. The probe also prints 511WI alerts and travel times, which are not on the page yet.
 
 Not available anywhere: plow locations (WisDOT has no public feed; counties plow under contract),
 county-road conditions, and a feed for Wausau snow emergencies.

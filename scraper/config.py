@@ -155,8 +155,9 @@ RWIS_MAX_MILES_OFF_ROUTE = 6
 RWIS_MAX_AGE_SECONDS = 2 * 60 * 60
 
 # What WisDOT's message boards show when they have nothing to say (seen on the
-# first real pull, Dec 15, 2026). A page made only of these lines is dropped.
-SIGN_FILLER = frozenset({"KNOW BEFORE YOU GO", "511WI.GOV"})
+# first real pull, Dec 15, 2026). Boards break the lines differently, so a page is
+# compared as one string of its words.
+SIGN_FILLER = frozenset({"KNOW BEFORE YOU GO 511WI.GOV"})
 
 # NWS Winter Storm Severity Index map layers: overall impact for day 1, 2, 3.
 WSSI_LAYERS = {1: 1, 2: 2, 3: 3}

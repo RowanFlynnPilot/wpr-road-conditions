@@ -264,7 +264,7 @@ def build_signs(raw: list[dict]) -> list[dict]:
             for message in item["Messages"]
             if message and message.strip() != "NO_MESSAGE"
         ]
-        pages = [page for page in pages if page and not SIGN_FILLER.issuperset(page)]
+        pages = [page for page in pages if page and " ".join(page) not in SIGN_FILLER]
         if not pages:
             continue
         lat, lon = item["Latitude"], item["Longitude"]
