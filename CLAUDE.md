@@ -78,6 +78,7 @@ crashes/incidents, plus scheduled closures as their own count. Events from the W
 - iframe height is fixed in the embed. If other WPR embeds already use a postMessage auto-resize snippet, reuse it here.
 - No analytics yet. Needed before selling the sponsor slot.
 - Phone test: one-finger drag on the map can trap page scroll inside the iframe.
+- Scheduled (WZDx) closures show as "scheduled" even while in effect; the tool does not parse their hours to say whether one is active right now.
 - An NWS outage currently fails the whole run, so road data stops updating too (fail-fast by design; revisit if it bites).
 
 - Map tiles are OpenStreetMap's public tile server. Fine for launch; a storm-day traffic spike may need a tile provider with a real quota.
