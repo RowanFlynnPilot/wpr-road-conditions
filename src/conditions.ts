@@ -38,7 +38,24 @@ export const EVENT_LABEL: Record<RoadEvent["type"], string> = {
 export const isUrgent = (event: RoadEvent) =>
   !event.planned && (event.fullClosure || event.type === "accidentsAndIncidents");
 
-export function eventLabel(event: RoadEvent): string {
+/** Scheduled work whose posted hours include this moment. */
+export const inEffect = (event: RoadEvent, nowMs: number) =>
+  event.window !== null && event.window.start * 1000 <= nowMs && nowMs < event.window.end * 1000;
+
+/** "In effect until 4 a.m." / "Starts 8:30 p.m." / "Starts 6 a.m. Monday"; null when 511 gives no hours. */
+export function windowText(event: RoadEvent, nowMs: number): string | null {
+  if (!event.window) return null;
+  // On the hour reads "4 a.m.", "noon", "midnight"; otherwise "8:30 p.m.".
+  const time = (unix: number) => (unix % 3600 === 0 ? hourLabel(unix) : clock(unix));
+  const at = (unix: number) =>
+    dayKey(unix) === dayKey(nowMs / 1000) ? time(unix) : `${time(unix)} ${weekday(unix)}`;
+  return inEffect(event, nowMs) ? `In effect now, until ${at(event.window.end)}` : `Not in effect now. Starts ${at(event.window.start)}`;
+}
+
+export function eventLabel(event: RoadEvent, nowMs?: number): string {
+  if (event.fullClosure && event.planned && nowMs !== undefined && event.window) {
+    return inEffect(event, nowMs) ? "Closed now (scheduled)" : "Scheduled closure";
+  }
   if (event.fullClosure) return event.planned ? "Scheduled closure" : "Road closed";
   return EVENT_LABEL[event.type];
 }

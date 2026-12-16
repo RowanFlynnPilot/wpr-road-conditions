@@ -158,7 +158,7 @@ export function App() {
       <Flag now={now} />
       <Hero data={data} now={now} stale={stale} selected={areaId} onSelect={pick} />
       <SponsorBanner />
-      <Alerts alerts={mine.alerts} />
+      <Alerts alerts={mine.alerts} available={data.alertsAvailable ?? true} notices={data.notices ?? []} />
       <RouteCards areas={data.areas} selected={areaId} onSelect={select} outlook={data.outlook} />
       <RouteSheet
         key={areaId}
@@ -166,6 +166,7 @@ export function App() {
         segments={mine.segments}
         events={mine.events}
         cameras={mine.cameras}
+        travelTimes={data.travelTimes ?? []}
         now={now}
         daylight={daylight}
         onCamera={openCamera}

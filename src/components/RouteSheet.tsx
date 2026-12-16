@@ -9,7 +9,7 @@ import {
   snowShort,
   when,
 } from "../conditions";
-import type { Area, Camera, RoadEvent, Segment } from "../types";
+import type { Area, Camera, RoadEvent, Segment, TravelTime } from "../types";
 import { WxIcon } from "./icons";
 import { RouteStrip } from "./Strip";
 
@@ -18,6 +18,7 @@ interface Props {
   segments: Segment[];
   events: RoadEvent[];
   cameras: Camera[];
+  travelTimes: TravelTime[];
   now: number;
   daylight: boolean;
   onCamera: (id: number) => void;
@@ -97,6 +98,30 @@ function Counties({ segments }: { segments: Segment[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** 511's timed links around the Wausau interchange: minutes now, and how far over the usual. */
+function DriveTimes({ times, now }: { times: TravelTime[]; now: number }) {
+  if (times.length === 0) return null;
+  const newest = Math.max(...times.map((t) => t.updated));
+  return (
+    <div className="drive">
+      <p className="towns__title">
+        Drive times through Wausau <span className="drive__age mono">511 reading {ago(newest, now)}</span>
+      </p>
+      <ul className="drive__list">
+        {times.map((time) => (
+          <li key={time.id} className={time.delay >= 3 ? "drive__row drive__row--slow" : "drive__row"}>
+            <span className="drive__name">{time.name}</span>
+            <span className="drive__min">
+              <strong>{time.minutes} min</strong>
+              <span>{time.delay >= 1 ? `${time.delay} min slower than usual` : `usual for ${time.miles} mi`}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -186,7 +211,7 @@ function Stretches({ area, segments, now }: { area: Area; segments: Segment[]; n
 }
 
 /** Everything about the selected area, between the cards and the map. */
-export function RouteSheet({ area, segments, events, cameras, now, daylight, onCamera }: Props) {
+export function RouteSheet({ area, segments, events, cameras, travelTimes, now, daylight, onCamera }: Props) {
   return (
     <section className="sheet" aria-labelledby="sheet-title" aria-live="polite">
       <header className="sheet__head">
@@ -204,6 +229,7 @@ export function RouteSheet({ area, segments, events, cameras, now, daylight, onC
       {area.strip && <RouteStrip strip={area.strip} events={events} cameras={cameras} onCamera={onCamera} />}
       <Breakdown area={area} />
       {!area.strip && (area.id === REGION_ID ? <Counties segments={segments} /> : <Highways segments={segments} />)}
+      {area.id === "county" && <DriveTimes times={travelTimes} now={now} />}
       <Towns area={area} now={now} daylight={daylight} />
       <Stretches area={area} segments={segments} now={now} />
     </section>

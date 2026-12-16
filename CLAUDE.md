@@ -22,7 +22,9 @@ the safety net that restarts that chain. Data is
 never committed. If the fetch or build raises, the run fails, the last good deploy stays live, and
 the page shows its own "more than 30 minutes old" warning. There is no cached fallback.
 
-That fail-fast rule covers the four required sources only. Each optional source is fetched through
+That fail-fast rule covers the three required sources only (511WI roads, events, cameras). NWS alerts
+go through `fetch.optional` too: if the Weather Service is down the run still publishes, with
+`alertsAvailable: false`, and the page says alerts are unavailable. Each optional source is fetched through
 `fetch.optional` (one retry, then a `::warning::` and `None`) and checked by `fetch.build_safely`; a
 missing or malformed one becomes `null`/`[]` in the JSON and the page hides that piece. Road data
 never waits on a forecast.
@@ -142,6 +144,19 @@ sits in. Highway shapes are thinned before they are written (`polyline.simplify`
 1.2 MB to about 160 kB. Miles are measured on the full shape. The page remembers a reader's last pick in
 `localStorage`; a route in the link still wins.
 
+Scheduled (WZDx) events carry a `window` ({start, end}, unix): the hours in effect now or next, parsed
+by `scraper/schedule.py` from the description ("Daily from 12/15/2026 to 12/16/2026, 08:30 PM - 04:00
+AM, T, W"; also "Weekly from ... 10:00 PM Sun - 08:00 AM Fri"). No such sentence means `null`. The page
+says "In effect now, until 4 a.m." or "Not in effect now. Starts 8:30 p.m.".
+
+A leg with `reach=True` also takes a stretch that only crosses its box, for the part inside
+(`segment.share[route_id]` is that fraction of its miles). Marshfield uses it for the WIS 29 stretch
+511 reports as far as the Clark County line.
+
+`travelTimes` are the links 511WI times in Marathon County (six, all around the Wausau interchange),
+from the keyless `https://511wi.gov/List/GetData/TravelTimes` listing; links not refreshed in 45
+minutes are dropped. They show on the Marathon County panel only.
+
 Each route area also carries a `strip`: the route as a line from 0 to 1 along its stops (towns), with
 condition `spans`, event and camera `marks`, and a 24-hour forecast per stop. The county has no strip.
 Top-level `current`, `outlook` (36 hourly rows for Wausau), `sun`, `impact`, `stations` and `signs` come
@@ -155,9 +170,9 @@ from the optional sources. The selected area is in the URL hash (`#north`).
   quoting numbers to a sponsor.
 - On touch screens one finger scrolls the page and two move the map (`dragging` off for coarse
   pointers). Still worth a check on a real phone.
-- 511WI statewide alerts and travel times are fetched by the probe only. Decide after seeing a real pull.
-- Scheduled (WZDx) closures show as "scheduled" even while in effect; the tool does not parse their hours to say whether one is active right now.
-- An NWS outage currently fails the whole run, so road data stops updating too (fail-fast by design; revisit if it bites).
+- 511WI alerts (`notices`) are filtered by region name ("north central" or "statewide",
+  `config.ALERT_REGIONS`) without ever having seen the feed. The fetch prints the real `Regions` values
+  in the Actions log; check them and correct the filter.
 
 - Map tiles are OpenStreetMap's public tile server. Fine for launch; a storm-day traffic spike may need a tile provider with a real quota.
 - Sponsor: fill `src/sponsor.ts` once sold.

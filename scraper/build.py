@@ -15,7 +15,7 @@ import re
 import statistics
 from datetime import datetime, timedelta, timezone
 
-from . import geo, polyline, roads, weather
+from . import geo, polyline, roads, schedule, weather
 from .config import (
     AREA_GROUP,
     AREAS,
@@ -34,7 +34,9 @@ from .config import (
     SHAPE_TOLERANCE_DEGREES,
     RWIS_MAX_DEGREES_FROM_MEDIAN,
     RWIS_MAX_MILES_OFF_ROUTE,
+    ALERT_REGIONS,
     SIGN_FILLER,
+    TRAVEL_TIME_MAX_AGE_SECONDS,
     STOP_WINDOW_HOURS,
     STOPS,
     WAUSAU,
@@ -76,6 +78,20 @@ def _lines(encoded: list[str]) -> list[list[polyline.Point]]:
     return [polyline.decode(e) for e in encoded if e]
 
 
+def _runs_inside(line: list[polyline.Point], bbox) -> list[list[polyline.Point]]:
+    """The consecutive runs of a line's points that sit inside a box."""
+    runs, run = [], []
+    for lat, lon in line:
+        if _in_bbox(lat, lon, bbox):
+            run.append((lat, lon))
+        elif run:
+            runs.append(run)
+            run = []
+    if run:
+        runs.append(run)
+    return runs
+
+
 def build_segments(raw: list[dict]) -> list[dict]:
     segments = []
     for item in raw:
@@ -89,6 +105,24 @@ def build_segments(raw: list[dict]) -> list[dict]:
         mid_lat, mid_lon = points[len(points) // 2]
         # AreaName is a single county in title case, e.g. "Marathon".
         areas = _area_ids(item["RoadwayName"], mid_lat, mid_lon, item["AreaName"])
+        total = sum(polyline.miles(line) for line in lines)
+        # Routes that take only the part of this stretch inside a `reach` leg: id -> share of its miles.
+        share, inside_points = {}, {}
+        names = roads.tokens(item["RoadwayName"])
+        for route in ROUTES:
+            if route.id in areas:
+                continue
+            for leg in route.legs:
+                if not leg.reach or not names.intersection(leg.roadways):
+                    continue
+                if leg.counties and item["AreaName"] not in leg.counties:
+                    continue
+                runs = [run for line in lines for run in _runs_inside(line, leg.bbox)]
+                inside = sum(polyline.miles(run) for run in runs)
+                if inside > 0.25 and total:
+                    share[route.id] = round(inside / total, 3)
+                    inside_points[route.id] = [p for run in runs for p in run]
+        areas = areas + list(share)
         if not areas:
             continue
         segments.append({
@@ -99,15 +133,18 @@ def build_segments(raw: list[dict]) -> list[dict]:
             "condition": condition,
             "surface": item["RoadSurface"],
             "areas": areas,
+            "share": share,
+            # For the strips only, taken from the full shape; build() removes it.
+            "_inside": inside_points,
             # Measured on the full shape; only what the map draws is thinned.
-            "miles": round(sum(polyline.miles(line) for line in lines), 2),
+            "miles": round(total, 2),
             "updated": item["LastUpdated"],
             "lines": [polyline.simplify(line, SHAPE_TOLERANCE_DEGREES) for line in lines],
         })
     return segments
 
 
-def build_events(raw: list[dict]) -> list[dict]:
+def build_events(raw: list[dict], now: int) -> list[dict]:
     events = []
     for item in raw:
         if item["EventType"] not in EVENT_TYPES:
@@ -125,6 +162,8 @@ def build_events(raw: list[dict]) -> list[dict]:
             "fullClosure": item["IsFullClosure"],
             # WZDx is the work-zone feed: scheduled roadwork, often overnight-only.
             "planned": item["Organization"] == "WZDx",
+            # For scheduled work: the hours it is in effect now or next, when the text gives them.
+            "window": schedule.window(item["Description"], now) if item["Organization"] == "WZDx" else None,
             "lat": lat,
             "lon": lon,
             "areas": areas,
@@ -209,7 +248,7 @@ def _summarize(area_id: str, label: str, via: str, segments, events, alerts) -> 
         )
     miles = {c: 0.0 for c in (*CONDITIONS, NO_REPORT)}
     for seg in mine:
-        miles[seg["condition"]] += seg["miles"]
+        miles[seg["condition"]] += seg["miles"] * seg["share"].get(area_id, 1)
     reported = [c for c in CONDITIONS if miles[c] > 0]
     my_events = [e for e in events if area_id in e["areas"]]
     return {
@@ -249,7 +288,8 @@ def build_strip(route: Route, segments, events, cameras, forecasts) -> dict:
     for seg in segments:
         if route.id not in seg["areas"]:
             continue
-        along = [at(lat, lon) for line in seg["lines"] for lat, lon in line]
+        points = seg["_inside"].get(route.id) or [p for line in seg["lines"] for p in line]
+        along = [at(lat, lon) for lat, lon in points]
         spans.append({"id": seg["id"], "from": min(along), "to": max(along), "condition": seg["condition"]})
     stops = []
     for index, stop in enumerate(route.stops):
@@ -336,6 +376,42 @@ def build_signs(raw: list[dict]) -> list[dict]:
     return signs
 
 
+def build_travel_times(raw: list[dict], now: int) -> list[dict]:
+    """Current drive times on the links 511WI measures in Marathon County."""
+    times = []
+    for item in raw:
+        if item["county"] != HOME_COUNTY or not item["travelTime"]:
+            continue
+        updated = int(
+            datetime.strptime(item["lastUpdated"], "%m/%d/%y, %I:%M %p").replace(tzinfo=schedule.CENTRAL).timestamp()
+        )
+        if now - updated > TRAVEL_TIME_MAX_AGE_SECONDS:
+            continue
+        times.append({
+            "id": item["DT_RowId"],
+            "name": " ".join(item["routeName"].split()),
+            "miles": float(item["distance"]),
+            "minutes": int(item["travelTime"]),
+            "usual": int(item["travelTimeNominal"]),
+            "delay": int(item["delay"] or 0),
+            "updated": updated,
+        })
+    return sorted(times, key=lambda t: (-t["delay"], t["name"]))
+
+
+def build_notices(raw: list[dict]) -> list[dict]:
+    """511WI's own alerts for this part of the state (or for all of it)."""
+    notices = []
+    for item in raw:
+        regions = [str(r) for r in item["Regions"] or []]
+        if regions and not any(want in r.lower() for r in regions for want in ALERT_REGIONS):
+            continue
+        message = " ".join(str(item["Message"]).split())
+        if message:
+            notices.append({"message": message, "important": bool(item["HighImportance"])})
+    return notices
+
+
 def _sun(now: int) -> dict:
     local = datetime.fromtimestamp(now, timezone.utc) - timedelta(hours=6)
     rise, sset = weather.sun_times(local, WAUSAU.lat, WAUSAU.lon)
@@ -346,20 +422,23 @@ def build(
     winter: list[dict],
     events: list[dict],
     cameras: list[dict],
-    nws: dict,
+    nws: dict | None,
     now: int,
     extras: dict | None = None,
 ) -> dict:
     extras = extras or {}
     segments = build_segments(winter)
-    built_events = build_events(events)
+    built_events = build_events(events, now)
     built_cameras = build_cameras(cameras, build_streams(extras["streams"]) if extras.get("streams") else None)
-    alerts = build_alerts(nws)
+    # The Weather Service being down must not stop the road report: no alerts, and the page says so.
+    alerts = build_alerts(nws) if nws else []
     forecasts = build_forecasts(extras.get("grids") or {}, now)
     strips = {
         route.id: build_strip(route, segments, built_events, built_cameras, forecasts)
         for route in ROUTES
     }
+    for seg in segments:
+        del seg["_inside"]
     observation = extras.get("observation")
     return {
         "generatedAt": now,
@@ -371,10 +450,13 @@ def build(
         "events": built_events,
         "cameras": built_cameras,
         "alerts": alerts,
+        "alertsAvailable": nws is not None,
         "current": weather.build_current(observation) if observation else None,
         "outlook": forecasts.get(WAUSAU.name),
         "sun": _sun(now),
         "impact": weather.build_impact(extras["wssi"]) if extras.get("wssi") else [],
         "stations": build_stations(extras["rwis"], now) if extras.get("rwis") else [],
         "signs": build_signs(extras["signs"]) if extras.get("signs") else [],
+        "travelTimes": build_travel_times(extras["travel"], now) if extras.get("travel") else [],
+        "notices": build_notices(extras["notices"]) if extras.get("notices") else [],
     }

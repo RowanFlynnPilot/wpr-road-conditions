@@ -5,7 +5,8 @@ conditions.json so the front end can be developed before the API key arrives.
 None of this is real data.
 """
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from . import polyline
 
@@ -57,6 +58,14 @@ WINTER = [
     _segment(13, "I-94", "Dane", "Normal", "Dry", (43.10, -89.20), (43.05, -88.80), "between Madison and Lake Mills"),
 ]
 
+def _daily(opens: str, closes: str, days: int = 0) -> str:
+    """A work-zone schedule sentence in 511WI's wording, starting `days` from today."""
+    local = datetime.fromtimestamp(NOW, ZoneInfo("America/Chicago"))
+    first = (local + timedelta(days=days)).strftime("%m/%d/%Y")
+    last = (local + timedelta(days=days + 1)).strftime("%m/%d/%Y")
+    return f"Daily from {first} to {last}, {opens} - {closes}"
+
+
 EVENTS = [
     {
         "ID": 501, "Organization": "ERS", "RoadwayName": "US-51", "DirectionOfTravel": "N",
@@ -72,13 +81,13 @@ EVENTS = [
     },
     {
         "ID": 505, "Organization": "WZDx", "RoadwayName": "US-10", "DirectionOfTravel": "E",
-        "Description": "Roadwork - Ramp Full Closure on US 10 EB at ON RAMP FROM COUNTY AP. Daily, 08:30 PM - 04:00 AM",
+        "Description": "Roadwork - Ramp Full Closure on US 10 EB at ON RAMP FROM COUNTY AP. " + _daily("12:00 AM", "11:59 PM"),
         "LastUpdated": NOW - 5000, "Latitude": 44.28, "Longitude": -88.60,
         "EventType": "closures", "IsFullClosure": True, "County": "Winnebago",
     },
     {
         "ID": 504, "Organization": "WZDx", "RoadwayName": "US-51", "DirectionOfTravel": "S",
-        "Description": "Bridge work on US 51 southbound, right lane closed.",
+        "Description": "Bridge work on US 51 southbound, right lane closed. " + _daily("12:00 AM", "12:01 AM", days=3),
         "LastUpdated": NOW - 90000, "Latitude": 45.20, "Longitude": -89.69,
         "EventType": "roadwork", "IsFullClosure": False, "County": "Lincoln",
     },
@@ -220,4 +229,23 @@ EXTRAS = {
         2: {"features": [{"attributes": {"impact": "Minor Impacts"}}]},
         3: {"features": []},
     },
+    "travel": [
+        {"DT_RowId": "9001", "routeName": "US 51 SB WIS 29 West to WIS 29 East", "county": "Marathon",
+         "distance": "9", "travelTime": "16", "travelTimeNominal": "9", "delay": "7",
+         "lastUpdated": datetime.fromtimestamp(NOW - 300, ZoneInfo("America/Chicago")).strftime("%m/%d/%y, %I:%M %p")},
+        {"DT_RowId": "9002", "routeName": "WIS 29 EB County O to US 51", "county": "Marathon",
+         "distance": "6", "travelTime": "6", "travelTimeNominal": "6", "delay": "0",
+         "lastUpdated": datetime.fromtimestamp(NOW - 300, ZoneInfo("America/Chicago")).strftime("%m/%d/%y, %I:%M %p")},
+        {"DT_RowId": "9003", "routeName": "I-39 NB Maple Ridge Rd to WIS 29 East", "county": "Marathon",
+         "distance": "6", "travelTime": "6", "travelTimeNominal": "6", "delay": "0",
+         "lastUpdated": datetime.fromtimestamp(NOW - 4 * 86400, ZoneInfo("America/Chicago")).strftime("%m/%d/%y, %I:%M %p")},
+        {"DT_RowId": "9004", "routeName": "I-94 EB Zoo to Marquette", "county": "Milwaukee",
+         "distance": "5", "travelTime": "9", "travelTimeNominal": "5", "delay": "4",
+         "lastUpdated": datetime.fromtimestamp(NOW - 300, ZoneInfo("America/Chicago")).strftime("%m/%d/%y, %I:%M %p")},
+    ],
+    "notices": [
+        {"Message": "Winter storm: WisDOT advises against travel in north central Wisconsin tonight.",
+         "Regions": ["North Central Region"], "HighImportance": True},
+        {"Message": "Zoo Interchange ramp closed this weekend.", "Regions": ["Southeast Region"], "HighImportance": False},
+    ],
 }

@@ -57,6 +57,11 @@ class Leg:
     bbox: tuple[float, float, float, float]
     # Empty means any county.
     counties: tuple[str, ...] = ()
+    # Normally a stretch belongs to a leg when its midpoint is in the box. With
+    # `reach`, a stretch that only crosses the box belongs too, for the part inside:
+    # 511 reports WIS 29 from County M to the Clark County line as one stretch, and
+    # the Marshfield route leaves it a few miles in.
+    reach: bool = False
 
 
 @dataclass(frozen=True)
@@ -112,7 +117,7 @@ ROUTES = (
         via="WIS 29 · WIS 97",
         legs=(
             # WIS 29 from Wausau as far as the County M stretch; WIS 97 turns south just past it.
-            Leg(("WI-29",), (44.85, -90.03, 45.00, -89.66), ("Marathon",)),
+            Leg(("WI-29",), (44.85, -90.085, 45.00, -89.66), ("Marathon",), reach=True),
             # WIS 97 south of WIS 29 only; north of it the road goes to Athens.
             Leg(("WI-97",), (44.60, -90.25, 44.95, -90.00), ("Marathon", "Wood")),
         ),
@@ -253,6 +258,15 @@ RWIS_MAX_AGE_SECONDS = 2 * 60 * 60
 # A sensor this far from the middle reading of all the others is broken, not warm:
 # Pittsville reported 98 degrees on Dec 15, 2026 while every other station read 17 to 30.
 RWIS_MAX_DEGREES_FROM_MEDIAN = 25
+
+# 511WI's public travel-time list covers a handful of short links around the
+# Wausau interchange. One not refreshed in this long is left out.
+TRAVEL_TIME_MAX_AGE_SECONDS = 45 * 60
+
+# 511WI alerts name WisDOT regions; Marathon and its neighbours are North Central.
+# The region spelling is taken from the travel-time list ("Southwest Region"); the
+# alerts feed itself has not been seen, so the fetch prints its Regions values.
+ALERT_REGIONS = ("north central", "statewide")
 
 # What WisDOT's message boards show when they have nothing to say (seen on the
 # first real pull, Dec 15, 2026). Boards break the lines differently, so a page is

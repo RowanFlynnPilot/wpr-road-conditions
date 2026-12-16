@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from . import polyline, roads, sample
+from . import polyline, roads, sample, schedule
 from . import build as build_module
 from .build import build
 
@@ -28,6 +28,86 @@ def test_simplify_drops_points_on_the_line_and_keeps_the_bends():
     bend = [(44.0, -89.0), (44.1, -89.0), (44.1, -88.9)]
     assert polyline.simplify(bend, 0.00015) == bend
     assert polyline.simplify(bend[:2], 0.00015) == bend[:2]
+
+
+# Tuesday, Dec 15, 2026, Central time.
+def _central(hour, minute=0, day=15):
+    return int(datetime(2026, 12, day, hour, minute, tzinfo=schedule.CENTRAL).timestamp())
+
+
+OVERNIGHT = "Roadwork - Ramp Full Closure on US 10 EB at ON RAMP FROM COUNTY AP. Daily from 12/15/2026 to 12/16/2026, 08:30 PM - 04:00 AM, T, W"
+WEEKDAYS = "Roadwork on WIS 29 EB. Daily from 11/30/2026 to 12/23/2026, 06:00 AM - 06:00 PM, M, T, W, Th, F (excluding Sun, Sat)"
+WEEKLY = "Roadwork on I-39 NB. Weekly from 09/13/2026 to 12/18/2026, 10:00 PM Sun - 08:00 AM Fri"
+
+
+def test_schedule_overnight_window_before_during_and_after():
+    tonight = {"start": _central(20, 30), "end": _central(4, day=16)}
+    assert schedule.window(OVERNIGHT, _central(14)) == tonight  # not yet
+    assert schedule.window(OVERNIGHT, _central(23)) == tonight  # in effect
+    assert schedule.window(OVERNIGHT, _central(2, day=16)) == tonight  # still, past midnight
+    assert schedule.window(OVERNIGHT, _central(9, day=16)) == {"start": _central(20, 30, day=16), "end": _central(4, day=17)}
+    assert schedule.window(OVERNIGHT, _central(9, day=17)) is None  # the last night has passed
+
+
+def test_schedule_skips_excluded_days_and_reads_weekly_spans():
+    # Saturday the 19th: the next weekday window is Monday the 21st.
+    assert schedule.window(WEEKDAYS, _central(10, day=19)) == {"start": _central(6, day=21), "end": _central(18, day=21)}
+    assert schedule.window(WEEKLY, _central(12)) == {"start": _central(22, day=13), "end": _central(8, day=18)}
+    midnight = "Roadwork. Daily from 12/14/2026 to 12/19/2026, 08:00 PM - 11:59 PM, M, T, W, Sat (excluding Sun, Th, F)"
+    assert schedule.window(midnight, _central(21)) == {"start": _central(20), "end": _central(0, day=16)}
+    assert schedule.window("Roadwork - Mainline Left Lane Closed on WIS 29 EB", _central(12)) is None
+
+
+def test_only_scheduled_events_carry_a_window(data):
+    by_id = {e["id"]: e for e in data["events"]}
+    assert by_id[501]["window"] is None  # a crash
+    assert "window" in by_id[504]
+
+
+def test_reach_leg_takes_only_the_part_of_a_stretch_inside_it():
+    # WIS 29 from near Wausau to Abbotsford as one stretch: Marshfield leaves it at WIS 97.
+    built = build(sample.WINTER, sample.EVENTS, sample.CAMERAS, sample.NWS, now=sample.NOW)
+    seg = next(s for s in built["segments"] if s["id"] == 6)
+    assert "marshfield" in seg["areas"]
+    winter = [s for s in sample.WINTER if s["Id"] != 6] + [sample._segment(
+        6, "WI-29", "Marathon", "Partially Covered", "Slush", (44.945, -90.02), (44.95, -90.32), "County M to Clark Co. line")]
+    built = build(winter, sample.EVENTS, sample.CAMERAS, sample.NWS, now=sample.NOW)
+    seg = next(s for s in built["segments"] if s["id"] == 6)
+    assert "marshfield" in seg["areas"] and 0.1 < seg["share"]["marshfield"] < 0.35
+    assert "medford" in seg["areas"] and "medford" not in seg["share"]  # Medford drives all of it
+    marshfield, medford = area(built, "marshfield"), area(built, "medford")
+    other = next(s for s in built["segments"] if s["id"] == 14)["miles"]  # WIS 97, also partially covered
+    assert marshfield["miles"]["Partially Covered"] == pytest.approx(other + seg["miles"] * seg["share"]["marshfield"], abs=0.1)
+    assert medford["miles"]["Partially Covered"] > seg["miles"]
+    assert "_inside" not in seg
+    span = next(s for s in marshfield["strip"]["spans"] if s["id"] == 6)
+    stratford = marshfield["strip"]["stops"][1]["at"]
+    assert span["to"] < stratford  # ends where the route turns south, not at Abbotsford
+
+
+def test_weather_service_outage_still_builds_the_road_report():
+    built = build(sample.WINTER, sample.EVENTS, sample.CAMERAS, None, now=sample.NOW)
+    assert built["alerts"] == [] and built["alertsAvailable"] is False
+    assert len(built["segments"]) > 0 and area(built, "county")["alertCount"] == 0
+
+
+def test_alerts_available_when_the_feed_answers(data):
+    assert data["alertsAvailable"] is True
+
+
+def test_travel_times_keep_fresh_marathon_links_worst_delay_first(full):
+    assert [t["id"] for t in full["travelTimes"]] == ["9001", "9002"]  # stale and Milwaukee dropped
+    assert full["travelTimes"][0] == {
+        "id": "9001", "name": "US 51 SB WIS 29 West to WIS 29 East", "miles": 9.0,
+        "minutes": 16, "usual": 9, "delay": 7, "updated": full["travelTimes"][0]["updated"],
+    }
+    assert abs(full["travelTimes"][0]["updated"] - (sample.NOW - 300)) <= 60
+
+
+def test_notices_keep_this_region_and_statewide(full):
+    assert [n["important"] for n in full["notices"]] == [True]
+    statewide = build_module.build_notices([{"Message": " Plan  ahead. ", "Regions": [], "HighImportance": False}])
+    assert statewide == [{"message": "Plan ahead.", "important": False}]
 
 
 def test_areas_carry_their_card_group(data):

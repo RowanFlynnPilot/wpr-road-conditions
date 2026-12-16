@@ -1605,6 +1605,103 @@ button {
   font-size: 0.94rem;
 }
 
+.event__hours {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.event__hours--on {
+  color: #8a5300;
+}
+
+.fold__note {
+  margin-left: 8px;
+  color: #8a5300;
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.alerts__down {
+  padding: 10px 14px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--muted);
+  border-radius: var(--radius);
+  font-size: 0.9rem;
+}
+
+.alert__source {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.alert__notice {
+  margin-top: 2px;
+  font-weight: 600;
+}
+
+.drive {
+  margin-top: 18px;
+}
+
+.drive__age {
+  margin-left: 8px;
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.drive__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.drive__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--rule-soft);
+  font-size: 0.88rem;
+}
+
+.drive__min {
+  display: grid;
+  justify-items: end;
+  flex: none;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.drive__min strong {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.92rem;
+}
+
+.drive__row--slow .drive__min strong,
+.drive__row--slow .drive__min span {
+  color: var(--danger);
+}
+
+@media (max-width: 640px) {
+  .drive__list {
+    grid-template-columns: 1fr;
+  }
+}
+
 .event__time {
   margin-top: 3px;
   color: var(--muted);

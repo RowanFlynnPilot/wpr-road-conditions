@@ -2,10 +2,9 @@
 
 Usage (from the repo root):  python -m scraper.fetch
 Requires the WI511_KEY environment variable. A failure in a required source
-(511WI roads, events, cameras; NWS alerts) exits non-zero. Optional sources
-(forecasts, observation, roadside sensors, message signs, storm severity, camera
-video streams) are
-logged and left out.
+(511WI roads, events, cameras) exits non-zero. Everything else (NWS alerts,
+forecasts, observation, roadside sensors, message signs, storm severity, camera
+video streams, travel times, 511WI alerts) is logged and left out.
 """
 import json
 import os
@@ -42,16 +41,24 @@ CAMERA_LIST = "https://511wi.gov/List/GetData/Cameras"
 CAMERA_LIST_PAGE = 100  # the endpoint caps a page at 100 whatever is asked for
 
 
-def fetch_streams() -> list[dict]:
-    sites = []
+# The same kind of listing behind 511WI's travel-times page: no key, undocumented.
+TRAVEL_LIST = "https://511wi.gov/List/GetData/TravelTimes"
+
+
+def fetch_list(url: str) -> list[dict]:
+    rows = []
     for start in range(0, 20 * CAMERA_LIST_PAGE, CAMERA_LIST_PAGE):
         query = {"columns": [{"data": None, "name": ""}], "order": [], "start": start,
                  "length": CAMERA_LIST_PAGE, "search": {"value": ""}}
-        page = get(CAMERA_LIST, {"query": json.dumps(query), "lang": "en"})["data"]
-        sites += page
+        page = get(url, {"query": json.dumps(query), "lang": "en"})["data"]
+        rows += page
         if len(page) < CAMERA_LIST_PAGE:
             break
-    return sites
+    return rows
+
+
+def fetch_streams() -> list[dict]:
+    return fetch_list(CAMERA_LIST)
 
 
 def optional(name: str, fetch):
@@ -92,6 +99,8 @@ def fetch_extras(key: dict) -> dict:
         "rwis": optional("roadside sensors", lambda: get(IEM_RWIS)),
         "signs": optional("message signs", lambda: get(f"{WI511}/v2/get/messagesigns", key)),
         "streams": optional("camera video streams", fetch_streams),
+        "travel": optional("travel times", lambda: fetch_list(TRAVEL_LIST)),
+        "notices": optional("511WI alerts", lambda: get(f"{WI511}/v2/get/alerts", key)),
         "wssi": wssi if all(wssi.values()) else None,
     }
 
@@ -116,16 +125,23 @@ def main() -> None:
         "winter": get(f"{WI511}/v3/get/winterroads", key),
         "events": get(f"{WI511}/v2/get/event", key),
         "cameras": get(f"{WI511}/v2/get/cameras", key),
-        "nws": get(NWS_ALERTS),
+        # Wanted on every run, but an outage at the Weather Service must not freeze
+        # the road report: without it the page publishes and says alerts are unavailable.
+        "nws": optional("NWS alerts", lambda: get(NWS_ALERTS)),
     }
-    data = build_safely(required, fetch_extras(key), now=int(time.time()))
+    extras = fetch_extras(key)
+    if extras["notices"] is not None:
+        regions = sorted({str(r) for n in extras["notices"] for r in (n.get("Regions") or [])})
+        print(f"511WI alerts: {len(extras['notices'])}; Regions values: {regions}")
+    data = build_safely(required, extras, now=int(time.time()))
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
     print(
         f"Wrote {OUTPUT}: {len(data['segments'])} segments, {len(data['events'])} events, "
         f"{len(data['cameras'])} cameras, {len(data['alerts'])} alerts, "
         f"{len(data['outlook'] or [])} outlook hours, {len(data['stations'])} sensors, "
-        f"{len(data['signs'])} signs, {sum(1 for c in data['cameras'] if c['videoUrl'])} live streams"
+        f"{len(data['signs'])} signs, {sum(1 for c in data['cameras'] if c['videoUrl'])} live streams, "
+        f"{len(data['travelTimes'])} travel times, {len(data['notices'])} 511 notices"
     )
 
 

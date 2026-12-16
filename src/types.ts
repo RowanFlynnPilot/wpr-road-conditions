@@ -114,6 +114,8 @@ export interface RoadEvent {
   county: string | null;
   fullClosure: boolean;
   planned: boolean;
+  /** Scheduled work only: the hours it is in effect now or next (unix seconds), when 511 gives them. */
+  window: { start: number; end: number } | null;
   lat: number;
   lon: number;
   areas: string[];
@@ -150,6 +152,8 @@ export interface Conditions {
   events: RoadEvent[];
   cameras: Camera[];
   alerts: Alert[];
+  /** False when the Weather Service did not answer: no alerts shown is then not "no alerts". */
+  alertsAvailable: boolean;
   // Optional sources: null or empty when one was unavailable for this run.
   current: Current | null;
   outlook: Hour[] | null;
@@ -157,4 +161,23 @@ export interface Conditions {
   impact: { day: number; level: string }[];
   stations: Station[];
   signs: Sign[];
+  travelTimes: TravelTime[];
+  notices: Notice[];
+}
+
+/** A link 511 Wisconsin times around Wausau. */
+export interface TravelTime {
+  id: string;
+  name: string;
+  miles: number;
+  minutes: number;
+  usual: number;
+  delay: number;
+  updated: number;
+}
+
+/** An alert from 511 Wisconsin itself, for this region or the whole state. */
+export interface Notice {
+  message: string;
+  important: boolean;
 }
