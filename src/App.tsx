@@ -65,6 +65,8 @@ export function App() {
   const [wanted, setWanted] = useState(() => areaFromHash() || remembered());
   const [now, setNow] = useState(Date.now());
   const [cameraId, setCameraId] = useState<number | null>(null);
+  // The card under the pointer (or keyboard focus): the map previews it before it is picked.
+  const [hoverId, setHoverId] = useState<string | null>(null);
 
   useEffect(initAnalytics, []);
 
@@ -125,26 +127,28 @@ export function App() {
     );
   }
 
-  const select = (id: string) => {
+  const select = (id: string, from: "card" | "hub" | "map" = "card") => {
     setWanted(id);
     remember(id);
     history.replaceState(null, "", `#${id}`);
-    track("route_select", { area: id });
+    track("route_select", { area: id, from });
   };
-  // From the hero graphic: select, then bring the route's panel into view.
-  const pick = (id: string) => {
-    select(id);
+  const scrollTo = (selector: string) =>
     requestAnimationFrame(() => {
-      const target = document.querySelector(".routes-section");
+      const target = document.querySelector(selector);
       if (!target) return;
       // Embedded, the frame is full height and cannot scroll; the host page does it (embed.js).
       if (window.parent !== window) {
-        const scrollTo = target.getBoundingClientRect().top + window.scrollY;
-        window.parent.postMessage({ source: "wpr-road-conditions", scrollTo }, "*");
+        const top = target.getBoundingClientRect().top + window.scrollY;
+        window.parent.postMessage({ source: "wpr-road-conditions", scrollTo: top }, "*");
       } else {
         target.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     });
+  // From the hero graphic: select, then bring the cards and the map into view.
+  const pick = (id: string) => {
+    select(id, "hub");
+    scrollTo(".routes-section");
   };
   const openCamera = (id: number | null) => {
     setCameraId(id);
@@ -159,7 +163,24 @@ export function App() {
       <Hero data={data} now={now} stale={stale} selected={areaId} onSelect={pick} />
       <SponsorBanner />
       <Alerts alerts={mine.alerts} available={data.alertsAvailable ?? true} notices={data.notices ?? []} />
-      <RouteCards areas={data.areas} selected={areaId} onSelect={select} outlook={data.outlook} />
+      {/* Cards and map side by side where there is room; the route's detail runs under both. */}
+      <div className="explore">
+      <RouteCards
+        areas={data.areas}
+        selected={areaId}
+        onSelect={select}
+        onHover={setHoverId}
+        onShowMap={() => scrollTo("#map-title")}
+        outlook={data.outlook}
+      />
+      <RoadMap
+        data={data}
+        areaId={areaId}
+        hoverId={hoverId}
+        now={now}
+        onCamera={openCamera}
+        onSelect={(id) => select(id, "map")}
+      />
       <RouteSheet
         key={areaId}
         area={area}
@@ -171,7 +192,7 @@ export function App() {
         daylight={daylight}
         onCamera={openCamera}
       />
-      <RoadMap data={data} areaId={areaId} now={now} onCamera={openCamera} />
+      </div>
       {data.outlook && <Outlook hours={data.outlook} impact={data.impact} now={now} />}
       <Events events={mine.events} now={now} />
       <Signs signs={mine.signs} now={now} />

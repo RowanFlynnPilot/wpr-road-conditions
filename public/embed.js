@@ -9,7 +9,9 @@
 //    scrollbar and no gap;
 //  - scrolls the article when the page asks (a tap on the route graphic: the
 //    frame is full height and cannot scroll itself);
-//  - passes the article's own #route (your-article-url#north) into the frame.
+//  - passes the article's own #route (your-article-url#north) into the frame;
+//  - tells the frame where it sits in the reader's window as they scroll, so
+//    the map can stay in view beside the route cards (the frame cannot know).
 //
 // Only messages from the origin this file was served from are honored, and the
 // sender must be one of the page's own iframes, so nothing else can resize one.
@@ -71,8 +73,31 @@
     }
   }
 
+  var queued = false;
+  function place() {
+    queued = false;
+    var list = frames();
+    for (var i = 0; i < list.length; i++) {
+      try {
+        list[i].contentWindow.postMessage(
+          { source: "wpr-road-conditions-host", top: list[i].getBoundingClientRect().top, height: window.innerHeight },
+          origin
+        );
+      } catch (err) {}
+    }
+  }
+  function onScroll() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(place);
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll);
+
   passRoute();
   ping();
+  place();
   window.addEventListener("load", ping);
+  window.addEventListener("load", place);
   window.addEventListener("hashchange", passRoute);
 })();

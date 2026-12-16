@@ -655,14 +655,41 @@ button {
   max-width: 68ch;
 }
 
+/* --- Cards beside the map -------------------------------------------------- */
+/* Wide enough: cards on the left, the map held in view on the right, the picked
+   route's detail under both. Narrower: cards, detail, map, in that order. */
+.explore {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  grid-template-areas:
+    "cards map"
+    "sheet sheet";
+  column-gap: 22px;
+}
+
+.explore > .routes-section {
+  grid-area: cards;
+}
+
+.explore__map {
+  grid-area: map;
+  min-width: 0;
+}
+
+.explore > .sheet {
+  grid-area: sheet;
+}
+
+.map-section {
+  position: sticky;
+  top: 12px;
+  will-change: transform;
+}
+
 /* --- Route cards ----------------------------------------------------------- */
 .routes {
   display: grid;
   gap: 10px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.routes--area {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
@@ -694,11 +721,16 @@ button {
   animation: rise 0.4s var(--ease) backwards;
 }
 
+.routes li {
+  display: flex;
+  flex-direction: column;
+}
+
 .route__snow {
   display: flex;
   align-items: center;
   gap: 5px;
-  padding-top: 7px;
+  padding-top: 6px;
   border-top: 1px solid var(--rule-soft);
   color: var(--muted);
   font-size: 0.78rem;
@@ -712,10 +744,10 @@ button {
 .route {
   display: grid;
   grid-template-rows: auto 1fr auto auto auto;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
-  height: 100%;
-  padding: 13px 14px 12px;
+  flex: 1;
+  padding: 12px 13px 11px;
   text-align: left;
   background: var(--paper);
   border: 1px solid var(--rule);
@@ -735,16 +767,74 @@ button {
 
 .route--active,
 .route--active:hover {
-  border-color: var(--spruce);
-  box-shadow: inset 0 0 0 1px var(--spruce);
+  border-color: var(--teal-dark);
+  background: linear-gradient(var(--teal-tint), var(--paper) 46px);
+  box-shadow:
+    inset 0 4px 0 var(--teal-dark),
+    inset 0 0 0 1px var(--teal-dark);
   transform: none;
+}
+
+/* Says which card the map and the lists below are following. */
+.route__on {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--teal-dark);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.route__on::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--teal-dark);
+}
+
+/* Phones: the map is further down, so the picked card offers the way there. */
+.route__map {
+  display: none;
+  margin-top: -1px;
+  padding: 8px 12px;
+  background: var(--teal-dark);
+  border: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.route__map::after {
+  content: " \2193";
+}
+
+.route__miles {
+  margin-left: 8px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .route__top {
   display: flex;
+  flex-wrap: wrap-reverse;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
+}
+
+.route__top .pill {
+  font-size: 0.72rem;
+  padding-inline: 9px;
 }
 
 .route__via {
@@ -753,6 +843,7 @@ button {
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .route__label {
@@ -774,9 +865,19 @@ button {
 }
 
 .route__detail {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  flex-wrap: wrap;
   color: var(--muted);
   font-size: 0.82rem;
   line-height: 1.35;
+}
+
+.route__detail--news {
+  color: var(--ink);
+  font-weight: 600;
 }
 
 /* --- Strip ----------------------------------------------------------------- */
@@ -822,6 +923,28 @@ button {
 
 .strip--mini .strip__dot:last-of-type {
   transform: translate(-100%, -50%);
+}
+
+/* A stretch 511 does not report on is a thin line, so it reads as road and not as a gap. */
+.strip--mini .strip__track:not(.strip__track--flex) {
+  background: linear-gradient(var(--rule), var(--rule)) center / 100% 2px no-repeat;
+}
+
+.strip__mids {
+  position: relative;
+  display: block;
+  height: 13px;
+  margin-top: 4px;
+}
+
+.strip__mids span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  color: var(--muted);
+  font-size: 0.66rem;
+  line-height: 13px;
+  white-space: nowrap;
 }
 
 .strip--full {
@@ -1211,7 +1334,8 @@ button {
 }
 
 .map {
-  height: min(68vh, 540px);
+  /* In an article the frame is as tall as the page, so vh means nothing there: the cap decides. */
+  height: clamp(340px, calc(100vh - 230px), 520px);
   border: 1px solid var(--rule);
   border-radius: 12px;
   background: #e9e6dc;
@@ -1327,6 +1451,41 @@ button {
 
 .popup__time {
   color: var(--muted);
+}
+
+.popup__routes {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.popup__routes p {
+  width: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.popup__routes button {
+  padding: 4px 10px;
+  background: var(--paper);
+  border: 1px solid var(--teal-dark);
+  border-radius: 999px;
+  color: var(--teal-dark);
+  font: 600 0.78rem var(--sans);
+  cursor: pointer;
+}
+
+.popup__routes button:hover {
+  background: var(--teal-dark);
+  color: #fff;
 }
 
 .legend {
@@ -2159,11 +2318,46 @@ button {
   }
 }
 
-@media (max-width: 760px) {
+/* A typical article column: one card across, map still beside them. */
+@media (max-width: 899px) and (min-width: 700px) {
+  .explore {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+    column-gap: 16px;
+  }
 
   .routes {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
   }
+}
+
+@media (max-width: 699px) {
+  .explore {
+    display: block;
+  }
+
+  .map-section {
+    position: static;
+  }
+
+  .map {
+    height: min(68vh, 480px);
+  }
+
+  .route__on {
+    display: none;
+  }
+
+  .route--active {
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+
+  .route__map {
+    display: block;
+  }
+}
+
+@media (max-width: 760px) {
 
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2205,8 +2399,14 @@ button {
 
   .route__top {
     flex-direction: column-reverse;
+    flex-wrap: nowrap;
     align-items: flex-start;
     gap: 6px;
+  }
+
+  /* Two narrow cards across: no room to name the towns between. */
+  .strip__mids {
+    display: none;
   }
 
   .route__label {

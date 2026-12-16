@@ -7,13 +7,17 @@ interface Props {
   areas: Area[];
   selected: string;
   onSelect: (id: string) => void;
+  /** The card under the pointer or keyboard focus, so the map can preview it. */
+  onHover: (id: string | null) => void;
+  /** Phones only: the map sits further down the page. */
+  onShowMap: () => void;
   /** Wausau's hourly forecast, for the county card. */
   outlook: Hour[] | null;
 }
 
 const plural = (count: number, noun: string, many = `${noun}s`) => `${count} ${count === 1 ? noun : many}`;
 
-function detail(area: Area): string {
+function problems(area: Area): string[] {
   const parts: string[] = [];
   if (area.worst !== "Normal" && area.worst !== "No Report") {
     parts.push(`${Math.round(area.miles[area.worst])} mi ${area.worst.toLowerCase()}`);
@@ -23,7 +27,7 @@ function detail(area: Area): string {
   if (area.closedNowCount > 0) parts.push(`${area.closedNowCount} closed now (scheduled)`);
   if (area.scheduledClosureCount > 0) parts.push(`${area.scheduledClosureCount} scheduled`);
   if (area.alertCount > 0) parts.push("weather alert");
-  return parts.length ? parts.join(" · ") : "No problems reported";
+  return parts;
 }
 
 /** Proportional bar for the county, which has no single line of travel. */
@@ -40,19 +44,53 @@ function MilesBar({ area }: { area: Area }) {
   );
 }
 
-function Snow({ area, outlook }: { area: Area; outlook: Hour[] | null }) {
-  // Ten counties do not share one forecast.
-  if (area.id === REGION_ID) return <span className="route__snow">Every state and U.S. highway</span>;
-  const ahead =
-    snowAhead(area) ??
-    (outlook ? { inches: outlook.slice(0, 24).reduce((sum, h) => sum + h.snow, 0), town: "Wausau" } : null);
-  if (!ahead) return null;
-  if (ahead.inches < 0.1) return <span className="route__snow">No snow forecast, next 24 hrs</span>;
+/** The most snow in the next 24 hours: along a route, or in Wausau for the county. Ten counties share no one forecast. */
+function snowFor(area: Area, outlook: Hour[] | null): { inches: number; town: string } | null {
+  if (area.id === REGION_ID) return null;
   return (
-    <span className="route__snow route__snow--some">
-      <SnowflakeIcon size={14} />
-      {area.strip ? `Up to ${snowShort(ahead.inches)} of snow ahead · ${ahead.town}` : `${snowShort(ahead.inches)} of snow in the next 24 hrs`}
-    </span>
+    snowAhead(area) ??
+    (outlook ? { inches: outlook.slice(0, 24).reduce((sum, h) => sum + h.snow, 0), town: "Wausau" } : null)
+  );
+}
+
+/** What the card says under its bar. A card with nothing to report says so in one line, so the ones with news stand out. */
+function Report({ area, outlook, active }: { area: Area; outlook: Hour[] | null; active: boolean }) {
+  const parts = problems(area);
+  const ahead = snowFor(area, outlook);
+  const snowy = ahead !== null && ahead.inches >= 0.1;
+  const tag = active && <span className="route__on">On the map</span>;
+  if (parts.length === 0 && !snowy) {
+    return (
+      <span className="route__detail">
+        <span>
+          {area.worst === "No Report"
+            ? "No report from 511"
+            : ahead
+              ? "No problems · no snow expected"
+              : "No problems reported"}
+        </span>
+        {tag}
+      </span>
+    );
+  }
+  return (
+    <>
+      <span className={parts.length ? "route__detail route__detail--news" : "route__detail"}>
+        <span>{parts.length ? parts.join(" · ") : "No problems reported"}</span>
+        {tag}
+      </span>
+      {ahead &&
+        (snowy ? (
+          <span className="route__snow route__snow--some">
+            <SnowflakeIcon size={14} />
+            {area.strip
+              ? `Up to ${snowShort(ahead.inches)} of snow ahead · ${ahead.town}`
+              : `${snowShort(ahead.inches)} of snow in the next 24 hrs`}
+          </span>
+        ) : (
+          <span className="route__snow">No snow forecast, next 24 hrs</span>
+        ))}
+    </>
   );
 }
 
@@ -62,7 +100,7 @@ const GROUPS: { id: Area["group"]; title: string }[] = [
   { id: "far", title: "Longer trips" },
 ];
 
-export function RouteCards({ areas, selected, onSelect, outlook }: Props) {
+export function RouteCards({ areas, selected, onSelect, onHover, onShowMap, outlook }: Props) {
   // Cards rise in page order, across the groups.
   const order = new Map(GROUPS.flatMap((g) => areas.filter((a) => a.group === g.id)).map((a, index) => [a.id, index]));
   return (
@@ -79,40 +117,50 @@ export function RouteCards({ areas, selected, onSelect, outlook }: Props) {
             <ul className={`routes routes--${group.id}`} aria-labelledby={`routes-${group.id}`}>
               {mine.map((area) => {
                 const index = order.get(area.id) ?? 0;
-            const active = selected === area.id;
-            const [toward, ...rest] = area.label.split(" to ");
-            return (
-              <li key={area.id} style={{ animationDelay: `${index * 45}ms` }}>
-                <button
-                  type="button"
-                  className={`route${active ? " route--active" : ""}`}
-                  aria-pressed={active}
-                  onClick={() => onSelect(area.id)}
-                >
-                  <span className="route__top">
-                    <span className="route__via">{area.via}</span>
-                    <span
-                      className="pill"
-                      style={{ background: CONDITION_COLOR[area.worst], color: CONDITION_TEXT[area.worst] }}
+                const active = selected === area.id;
+                const [toward, ...rest] = area.label.split(" to ");
+                const miles = Math.round(CONDITION_ORDER.reduce((sum, c) => sum + area.miles[c], 0));
+                return (
+                  <li key={area.id} style={{ animationDelay: `${index * 45}ms` }}>
+                    <button
+                      type="button"
+                      className={`route${active ? " route--active" : ""}`}
+                      aria-pressed={active}
+                      onClick={() => onSelect(area.id)}
+                      onPointerEnter={(e) => e.pointerType === "mouse" && onHover(area.id)}
+                      onPointerLeave={() => onHover(null)}
+                      onFocus={() => onHover(area.id)}
+                      onBlur={() => onHover(null)}
                     >
-                      {area.worst}
-                    </span>
-                  </span>
-                  <span className="route__label">
-                    {rest.length ? (
-                      <>
-                        <span className="route__toward">{toward} to</span> {rest.join(" to ")}
-                      </>
-                    ) : (
-                      area.label
+                      <span className="route__top">
+                        <span className="route__via">{area.via}</span>
+                        <span
+                          className="pill"
+                          style={{ background: CONDITION_COLOR[area.worst], color: CONDITION_TEXT[area.worst] }}
+                        >
+                          {area.worst}
+                        </span>
+                      </span>
+                      <span className="route__label">
+                        {rest.length ? (
+                          <>
+                            <span className="route__toward">{toward} to</span> {rest.join(" to ")}
+                          </>
+                        ) : (
+                          area.label
+                        )}
+                        {area.strip && miles > 0 && <span className="route__miles">{miles} mi</span>}
+                      </span>
+                      {area.strip ? <MiniStrip strip={area.strip} /> : <MilesBar area={area} />}
+                      <Report area={area} outlook={outlook} active={active} />
+                    </button>
+                    {active && (
+                      <button type="button" className="route__map" onClick={onShowMap}>
+                        Show on map
+                      </button>
                     )}
-                  </span>
-                  {area.strip ? <MiniStrip strip={area.strip} /> : <MilesBar area={area} />}
-                  <span className="route__detail">{detail(area)}</span>
-                  <Snow area={area} outlook={outlook} />
-                </button>
-              </li>
-            );
+                  </li>
+                );
               })}
             </ul>
           </div>

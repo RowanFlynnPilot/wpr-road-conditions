@@ -1,5 +1,5 @@
 import L, { type LatLngBoundsExpression } from "leaflet";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap } from "react-leaflet";
 import {
   CONDITION_COLOR,
@@ -10,7 +10,7 @@ import {
   eventLabel,
   isUrgent,
 } from "../conditions";
-import type { Conditions, LatLon } from "../types";
+import type { Area, Conditions, LatLon } from "../types";
 
 const WAUSAU: LatLon = [44.9591, -89.6301];
 const RADAR = "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png";
@@ -48,8 +48,68 @@ const LAYERS: { id: Layer; label: string }[] = [
 interface Props {
   data: Conditions;
   areaId: string;
+  /** A route card under the pointer: drawn bolder, without moving the map. */
+  hoverId: string | null;
   now: number;
   onCamera: (id: number) => void;
+  onSelect: (areaId: string) => void;
+}
+
+/** The map changes width when the layout does (beside the cards, or under them). */
+function KeepSized() {
+  const map = useMap();
+  useEffect(() => {
+    const observer = new ResizeObserver(() => map.invalidateSize());
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map]);
+  return null;
+}
+
+/** The routes that use a stretch, as buttons in its popup: the map picks a card too. */
+function RouteLinks({ routes, onSelect }: { routes: Area[]; onSelect: (id: string) => void }) {
+  const map = useMap();
+  if (routes.length === 0) return null;
+  return (
+    <div className="popup__routes">
+      <p>{routes.length === 1 ? "On the route" : "On the routes"}</p>
+      {routes.map((route) => (
+        <button
+          key={route.id}
+          type="button"
+          onClick={() => {
+            map.closePopup();
+            onSelect(route.id);
+          }}
+        >
+          {route.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Beside the cards the map is `position: sticky`. Embedded in an article the frame is
+ * full height and never scrolls, so sticky has nothing to stick to; embed.js reports
+ * where the frame sits in the reader's window and the map is moved to match.
+ */
+function usePinned(cell: RefObject<HTMLDivElement | null>, inner: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    if (window.parent === window) return;
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== window.parent || e.data?.source !== "wpr-road-conditions-host") return;
+      const outer = cell.current;
+      const el = inner.current;
+      if (!outer || !el || typeof e.data.top !== "number") return;
+      const room = outer.offsetHeight - el.offsetHeight; // zero when the map is stacked under the cards
+      const cellTop = outer.getBoundingClientRect().top + window.scrollY;
+      const y = room > 0 ? Math.min(Math.max(-e.data.top + 12 - cellTop, 0), room) : 0;
+      el.style.transform = y ? `translateY(${Math.round(y)}px)` : "";
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [cell, inner]);
 }
 
 function FitToArea({ points }: { points: LatLon[] }) {
@@ -63,7 +123,13 @@ function FitToArea({ points }: { points: LatLon[] }) {
   return null;
 }
 
-export function RoadMap({ data, areaId, now, onCamera }: Props) {
+export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Props) {
+  const cell = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLElement>(null);
+  usePinned(cell, inner);
+  const previewed = (item: { areas: string[] }) => hoverId !== null && hoverId !== areaId && item.areas.includes(hoverId);
+  const routesOf = (item: { areas: string[] }) =>
+    data.areas.filter((a) => a.strip !== null && a.id !== areaId && item.areas.includes(a.id));
   const [layers, setLayers] = useState<Record<Layer, boolean>>({
     // Radar starts on when there is something to see.
     radar: data.alerts.length > 0 || (data.outlook?.[0]?.snow ?? 0) > 0,
@@ -95,7 +161,8 @@ export function RoadMap({ data, areaId, now, onCamera }: Props) {
   };
 
   return (
-    <section aria-labelledby="map-title" className="section">
+    <div className="explore__map" ref={cell}>
+    <section aria-labelledby="map-title" className="section map-section" ref={inner}>
       <div className="section__head">
         <h2 id="map-title">Map</h2>
         <div className="toggles" role="group" aria-label="Map layers">
@@ -136,20 +203,29 @@ export function RoadMap({ data, areaId, now, onCamera }: Props) {
             />
           )}
           <FitToArea points={areaPoints} />
+          <KeepSized />
 
           {segments.map((segment) => (
             <Polyline
               key={`casing${segment.id}`}
               positions={segment.lines}
               interactive={false}
-              pathOptions={{ color: "#ffffff", weight: 9, opacity: inArea(segment) ? 0.95 : 0.35 }}
+              pathOptions={
+                previewed(segment)
+                  ? { color: "#16302c", weight: 11, opacity: 0.9 }
+                  : { color: "#ffffff", weight: 9, opacity: inArea(segment) ? 0.95 : 0.35 }
+              }
             />
           ))}
           {segments.map((segment) => (
             <Polyline
               key={segment.id}
               positions={segment.lines}
-              pathOptions={{ color: CONDITION_COLOR[segment.condition], weight: 5, opacity: dim(segment) }}
+              pathOptions={{
+                color: CONDITION_COLOR[segment.condition],
+                weight: 5,
+                opacity: previewed(segment) ? 1 : dim(segment),
+              }}
             >
               <Popup>
                 <p className="popup__title">{segment.roadway}</p>
@@ -159,6 +235,7 @@ export function RoadMap({ data, areaId, now, onCamera }: Props) {
                   <strong>{segment.condition}</strong> · surface {segment.surface.toLowerCase()}
                 </p>
                 <p className="mono popup__time">Reported {ago(segment.updated, now)}</p>
+                <RouteLinks routes={routesOf(segment)} onSelect={onSelect} />
               </Popup>
             </Polyline>
           ))}
@@ -258,5 +335,6 @@ export function RoadMap({ data, areaId, now, onCamera }: Props) {
         )}
       </ul>
     </section>
+    </div>
   );
 }

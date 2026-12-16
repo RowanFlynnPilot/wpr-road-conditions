@@ -165,6 +165,16 @@ condition `spans`, event and camera `marks`, and a 24-hour forecast per stop. Th
 Top-level `current`, `outlook` (36 hourly rows for Wausau), `sun`, `impact`, `stations` and `signs` come
 from the optional sources. The selected area is in the URL hash (`#north`).
 
+## Cards and map
+
+`App` wraps RouteCards, RoadMap and RouteSheet in `.explore`: at 700px and wider the cards sit in a
+left column (two across from 900px, one across below) and the map is `position: sticky` beside them;
+narrower, they stack as cards, map, route detail. Hovering or focusing a card sets `hoverId`, which
+the map draws with a dark casing without moving. A highway's popup lists the routes that use it as
+buttons (`RouteLinks`). Embedded, the frame never scrolls, so sticky cannot work: `public/embed.js`
+posts `{source: "wpr-road-conditions-host", top, height}` on scroll and `usePinned` in `RoadMap.tsx`
+moves the map with a transform. The iframe-only fallback (Option B) scrolls itself, so sticky works there.
+
 ## Still to decide
 
 - The page posts its height to the parent (`{source: "wpr-road-conditions", height}`); `public/embed.js`

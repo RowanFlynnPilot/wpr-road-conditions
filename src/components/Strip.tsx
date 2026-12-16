@@ -27,6 +27,16 @@ export function MiniStrip({ strip }: { strip: StripData }) {
       {strip.stops.map((stop) => (
         <span key={stop.name} className="strip__dot" style={{ left: pct(stop.at) }} />
       ))}
+      {/* The card's title names both ends; the dots between them are these towns. */}
+      {strip.stops.length > 2 && (
+        <span className="strip__mids">
+          {strip.stops.slice(1, -1).map((stop) => (
+            <span key={stop.name} style={{ left: pct(stop.at) }}>
+              {stop.name}
+            </span>
+          ))}
+        </span>
+      )}
     </span>
   );
 }
