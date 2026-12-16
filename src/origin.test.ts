@@ -137,3 +137,13 @@ describe("verdict from another town", () => {
     expect(verdict([...home, region], [], null, 0).headline).toBe("Slippery stretches on highways in neighboring counties.");
   });
 });
+
+describe("verdict snow line", () => {
+  const hour = (t: number, snow: number) => ({ t, snow, ice: 0 }) as never;
+  const calm = [{ ...area("county", null), worst: "Normal" as const }];
+  it("names the town whose forecast it is reading", () => {
+    const outlook = Array.from({ length: 36 }, (_, i) => hour(3600 * (i + 1), i === 30 ? 0.3 : 0));
+    expect(verdict(calm, [], outlook, 0, "Marshfield").detail).toContain("Next snow in the Marshfield forecast");
+    expect(verdict(calm, [], outlook, 0).detail).toContain("Next snow in the Wausau forecast");
+  });
+});

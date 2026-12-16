@@ -13,6 +13,8 @@ interface Props {
   origin: string;
   towns: string[];
   onOrigin: (name: string) => void;
+  /** A planned trip is what the map is lighting, not the picked card. */
+  tripOnMap: boolean;
   selected: string;
   onSelect: (id: string) => void;
   /** The card under the pointer or keyboard focus, so the map can preview it. */
@@ -100,7 +102,7 @@ const GROUPS: { id: Area["group"]; title: string }[] = [
 ];
 
 export function RouteCards(props: Props) {
-  const { areas, segments, origin, towns, onOrigin, selected, onSelect, onHover, onShowMap, onShowDetail, outlook } = props;
+  const { areas, segments, origin, towns, onOrigin, tripOnMap, selected, onSelect, onHover, onShowMap, onShowDetail, outlook } = props;
   // From another town the list can run to a dozen trips: show the nearest few, and the rest on request.
   // The picked trip always shows, so a link to a far one opens the list.
   const [more, setMore] = useState(false);
@@ -127,6 +129,12 @@ export function RouteCards(props: Props) {
           </label>
         )}
       </div>
+      {/* Changing the starting town swaps the cards without moving focus: say what is there now. */}
+      <p className="sr-only" role="status">
+        {origin === HOME_TOWN
+          ? ""
+          : `${trips.length} ${trips.length === 1 ? "drive" : "drives"} from ${origin}${hidden.size ? `, the nearest ${trips.length - hidden.size} shown` : ""}.`}
+      </p>
       {areas.filter((area) => area.strip).length === 0 && (
         <p className="routes-none">No routes are followed from {origin} right now. The county and regional reports below still apply.</p>
       )}
@@ -183,7 +191,7 @@ export function RouteCards(props: Props) {
                             : "No report"}
                       </span>
                       <RouteThumb area={area} segments={segments} />
-                      <Report area={area} outlook={outlook} active={active} />
+                      <Report area={area} outlook={outlook} active={active && !tripOnMap} />
                       {area.trend && (
                         <span className={`trend trend--${area.trend}`}>
                           {area.trend === "worse" ? "Worse than an hour ago" : "Better than an hour ago"}

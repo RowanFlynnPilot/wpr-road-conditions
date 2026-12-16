@@ -7,12 +7,12 @@ The script tag only points at a file; there is no code inside it. That is what
 avoids the "Updating failed. The response is not a valid JSON response" error.
 ============================================================
 
-<iframe title="Road conditions for Marathon County and the highways out of Wausau" src="https://rowanflynnpilot.github.io/wpr-road-conditions/" style="width:100%;border:0;" height="2600" loading="lazy"></iframe>
+<iframe title="Road conditions for Marathon County and the highways out of Wausau" src="https://rowanflynnpilot.github.io/wpr-road-conditions/" style="width:100%;border:0;" height="5400" loading="lazy"></iframe>
 <script async src="https://rowanflynnpilot.github.io/wpr-road-conditions/embed.js"></script>
 
 ============================================================
 OPTION B - iframe only, no script tag at all
-Use if the save still fails with Option A, or the frame stays 2600px tall after
+Use if the save still fails with Option A, or the frame stays 5400px tall after
 saving (the editor stripped the script tag). The frame scrolls inside itself.
 ============================================================
 

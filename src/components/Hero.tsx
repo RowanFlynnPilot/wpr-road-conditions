@@ -111,7 +111,15 @@ function Tally({ data }: { data: Conditions }) {
 
 export function Hero({ data, base, origin, now, stale, selected, onSelect }: Props) {
   // From Wausau, the report as published. From another town, that town's own trips.
-  const v = verdict((origin === HOME_TOWN ? base : data).areas, base.events, base.outlook, now);
+  // The snow line is about the reader's own town when its forecast was fetched.
+  const local = origin !== HOME_TOWN ? base.outlooks?.[origin] : undefined;
+  const v = verdict(
+    (origin === HOME_TOWN ? base : data).areas,
+    base.events,
+    local ?? base.outlook,
+    now,
+    local ? origin : HOME_TOWN,
+  );
   return (
     <header className={`hero hero--${v.level}`}>
       <div className="hero__main">

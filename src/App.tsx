@@ -269,6 +269,7 @@ export function App() {
         origin={origin}
         towns={originTowns(raw)}
         onOrigin={changeOrigin}
+        tripOnMap={tripView !== null}
         selected={areaId}
         onSelect={select}
         onHover={setHoverId}
@@ -335,6 +336,8 @@ export function App() {
       )}
       {towns && (
         <Outlook
+          key={`forecast:${origin}`}
+          start={origin}
           towns={towns}
           onRoute={area.strip?.stops.map((stop) => stop.name) ?? []}
           impact={data.impact}

@@ -88,7 +88,7 @@ export function Hub({ areas, segments, origin, selected, onSelect }: Props) {
   const ordered = [...routes].sort((a, b) => Number(a.area.id === selected) - Number(b.area.id === selected));
 
   return (
-    <svg className="hub" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label="Map of the routes out of Wausau, colored by road condition">
+    <svg className="hub" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label={`Map of the routes out of ${origin}, colored by road condition`}>
       {COUNTY_PATHS.map((county) => (
         <path key={county.name} className={county.name === "Marathon" ? "hub__county hub__county--home" : "hub__county"} d={county.d} />
       ))}

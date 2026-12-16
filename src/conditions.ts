@@ -167,7 +167,7 @@ export interface Verdict {
 }
 
 /** One sentence that answers the page's question, from the worst thing on it. */
-export function verdict(areas: Area[], events: RoadEvent[], outlook: Hour[] | null, nowMs: number): Verdict {
+export function verdict(areas: Area[], events: RoadEvent[], outlook: Hour[] | null, nowMs: number, town = "Wausau"): Verdict {
   // The region repeats what the county and the routes already say; it is named only
   // when the trouble is somewhere none of them go.
   const named = areas.filter((a) => a.id !== REGION_ID);
@@ -230,20 +230,20 @@ export function verdict(areas: Area[], events: RoadEvent[], outlook: Hour[] | nu
     const ice = next.reduce((sum, h) => sum + h.ice, 0);
     const first = next.find((h) => h.snow >= 0.05 || h.ice > 0);
     if (ice >= 0.01) {
-      parts.push("Freezing rain is in the Wausau forecast for the next 24 hours.");
+      parts.push(`Freezing rain is in the ${town} forecast for the next 24 hours.`);
     } else if (snow >= 0.1 && first) {
       const started = first.t * 1000 <= nowMs;
       const amount = snowAmount(snow);
       parts.push(
         started
-          ? `${amount.charAt(0).toUpperCase()}${amount.slice(1)} more snow expected in Wausau over the next 24 hours.`
-          : `Snow is forecast in Wausau from about ${when(first.t, nowMs)}: ${amount} in 24 hours.`,
+          ? `${amount.charAt(0).toUpperCase()}${amount.slice(1)} more snow expected in ${town} over the next 24 hours.`
+          : `Snow is forecast in ${town} from about ${when(first.t, nowMs)}: ${amount} in 24 hours.`,
       );
     } else {
       // Nothing in the next day: say when the next snow is, if the outlook reaches it.
       const later = outlook.slice(24).find((h) => h.snow >= 0.05 || h.ice > 0);
-      if (later) parts.push(`Next snow in the Wausau forecast: about ${when(later.t, nowMs)}.`);
-      else if (level === "good") parts.push(`No snow in the Wausau forecast through ${weekday(outlook.at(-1)!.t)}.`);
+      if (later) parts.push(`Next snow in the ${town} forecast: about ${when(later.t, nowMs)}.`);
+      else if (level === "good") parts.push(`No snow in the ${town} forecast through ${weekday(outlook.at(-1)!.t)}.`);
     }
   }
   return { level, headline, detail: parts.join(" ") };

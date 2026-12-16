@@ -243,6 +243,12 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   when that is under 97% of the stretch the segment carries `parts[routeId]`, that part's shape.
   `types.shapeFor` picks it; the map, thumbnails and hero map light only that part. So a leg's box
   edge is where the route leaves the highway (US 10 at WIS 186, US 45 at Monico).
+- From another town the banner's snow line and the forecast section use that town's own outlook
+  (`outlooks[origin]`); "Wausau now" stays, since the airport is the only observation.
+- Below 900px the cards are one per row (picture, name, condition); only the picked card opens fully.
+  Two-across phone cards made a 2,300px column before the map.
+- The embed's placeholder height is 5400 (`embed.txt`, `embed-test.html`), about the page's real
+  desktop height, so the article does not jump when the frame reports its size.
 - From another town the headline is written from that town's trips ("the drive to Minocqua").
   Trip trends come from `history[].segments` (each stretch's condition rank per run) and
   `origin.tripTrend`, which mirrors `build.trend`; keep the two in step.

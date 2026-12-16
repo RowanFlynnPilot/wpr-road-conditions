@@ -74,6 +74,8 @@ function Impact({ impact }: { impact: { day: number; level: string }[] }) {
 interface Props {
   /** Hourly forecasts by town. Wausau is the default and the only one with a storm outlook. */
   towns: Record<string, Hour[]>;
+  /** The town the reader starts from: the forecast opens on it. */
+  start?: string;
   /** Towns on the route on screen, listed first. */
   onRoute: string[];
   impact: { day: number; level: string }[];
@@ -334,9 +336,9 @@ function Chart({ hours, town }: { hours: Hour[]; town: string }) {
   );
 }
 
-export function Outlook({ towns, onRoute, impact, now }: Props) {
+export function Outlook({ towns, start = HOME, onRoute, impact, now }: Props) {
   const names = Object.keys(towns);
-  const [picked, setPicked] = useState(HOME);
+  const [picked, setPicked] = useState(start);
   const town = towns[picked] ? picked : towns[HOME] ? HOME : names[0]!;
   const hours = towns[town]!;
   const first = onRoute.filter((name) => towns[name]);
