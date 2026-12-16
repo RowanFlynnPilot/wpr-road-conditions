@@ -22,6 +22,20 @@ def test_polyline_round_trip():
     assert polyline.decode(polyline.encode(points)) == points
 
 
+def test_simplify_drops_points_on_the_line_and_keeps_the_bends():
+    straight = [(44.0, -89.0), (44.1, -89.0), (44.2, -89.00001), (44.3, -89.0)]
+    assert polyline.simplify(straight, 0.00015) == [straight[0], straight[-1]]
+    bend = [(44.0, -89.0), (44.1, -89.0), (44.1, -88.9)]
+    assert polyline.simplify(bend, 0.00015) == bend
+    assert polyline.simplify(bend[:2], 0.00015) == bend[:2]
+
+
+def test_areas_carry_their_card_group(data):
+    groups = {a["id"]: a["group"] for a in data["areas"]}
+    assert groups["county"] == groups["region"] == "area"
+    assert groups["marshfield"] == "near" and groups["south"] == "far"
+
+
 def test_polyline_known_value():
     # Example from Google's polyline algorithm documentation.
     assert polyline.decode("_p~iF~ps|U_ulLnnqC_mqNvxq`@") == [

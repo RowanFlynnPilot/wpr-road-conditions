@@ -9,6 +9,8 @@ export type LatLon = [number, number];
 
 export interface Area {
   id: string;
+  /** Which row of cards it sits in: the whole-area views, day trips, long corridors. */
+  group: "area" | "near" | "far";
   label: string;
   via: string;
   worst: Condition;

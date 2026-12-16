@@ -183,6 +183,15 @@ AREAS = (
     *((r.id, r.label, r.via, r.counties) for r in ROUTES),
 )
 
+# How the cards are grouped on the page: the two whole-area views, the towns a
+# reader drives to and back in a day, and the long corridors.
+NEARBY = frozenset({"marshfield", "rapids", "antigo", "medford", "rhinelander"})
+AREA_GROUP = {
+    HOME_ID: "area",
+    REGION_ID: "area",
+    **{r.id: "near" if r.id in NEARBY else "far" for r in ROUTES},
+}
+
 # NWS alerts carry SAME codes ("0" + state FIPS + county FIPS). Matching on these
 # is exact; the alert's free-text area description is not.
 COUNTY_SAME = {
@@ -229,6 +238,10 @@ WINTER_ALERTS = frozenset({
 
 # Every distinct forecast point, Wausau first.
 STOPS = tuple({s.name: s for s in (WAUSAU, *(s for r in ROUTES for s in r.stops))}.values())
+
+# Highway shapes are thinned before they are written: 0.00015 degrees is about 55
+# feet, well under the width of the line the map draws, and cuts the file by more than half.
+SHAPE_TOLERANCE_DEGREES = 0.00015
 
 # How far ahead the Wausau hourly outlook runs, and the window for per-town totals.
 OUTLOOK_HOURS = 36

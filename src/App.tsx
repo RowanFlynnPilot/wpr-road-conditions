@@ -26,6 +26,25 @@ async function load(): Promise<Conditions> {
 // The selected area lives in the URL hash so a reader can bookmark their commute.
 const areaFromHash = () => decodeURIComponent(window.location.hash.slice(1));
 
+// A reader's last pick, so the Marshfield commuter lands on Marshfield. A link with
+// a route in it still wins. Storage can be blocked (private mode, some embeds): then
+// the page simply opens on Marathon County as before.
+const REMEMBER_KEY = "wpr-road-conditions:area";
+const remembered = () => {
+  try {
+    return localStorage.getItem(REMEMBER_KEY) ?? "";
+  } catch {
+    return "";
+  }
+};
+const remember = (id: string) => {
+  try {
+    localStorage.setItem(REMEMBER_KEY, id);
+  } catch {
+    /* nothing to do */
+  }
+};
+
 function Skeleton() {
   return (
     <div className="skeleton" role="status" aria-label="Loading road conditions">
@@ -43,7 +62,7 @@ function Skeleton() {
 export function App() {
   const [data, setData] = useState<Conditions | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [wanted, setWanted] = useState(areaFromHash);
+  const [wanted, setWanted] = useState(() => areaFromHash() || remembered());
   const [now, setNow] = useState(Date.now());
   const [cameraId, setCameraId] = useState<number | null>(null);
 
@@ -61,7 +80,7 @@ export function App() {
     refresh();
     const timer = setInterval(refresh, REFRESH_MS);
     const clock = setInterval(() => setNow(Date.now()), 60 * 1000);
-    const onHash = () => setWanted(areaFromHash());
+    const onHash = () => setWanted(areaFromHash() || remembered());
     window.addEventListener("hashchange", onHash);
     return () => {
       clearInterval(timer);
@@ -108,6 +127,7 @@ export function App() {
 
   const select = (id: string) => {
     setWanted(id);
+    remember(id);
     history.replaceState(null, "", `#${id}`);
     track("route_select", { area: id });
   };
@@ -115,7 +135,7 @@ export function App() {
   const pick = (id: string) => {
     select(id);
     requestAnimationFrame(() => {
-      const target = document.querySelector(".routes");
+      const target = document.querySelector(".routes-section");
       if (!target) return;
       // Embedded, the frame is full height and cannot scroll; the host page does it (embed.js).
       if (window.parent !== window) {

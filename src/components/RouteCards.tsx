@@ -55,48 +55,68 @@ function Snow({ area, outlook }: { area: Area; outlook: Hour[] | null }) {
   );
 }
 
+const GROUPS: { id: Area["group"]; title: string }[] = [
+  { id: "area", title: "The whole area" },
+  { id: "near", title: "Nearby towns" },
+  { id: "far", title: "Longer trips" },
+];
+
 export function RouteCards({ areas, selected, onSelect, outlook }: Props) {
+  // Cards rise in page order, across the groups.
+  const order = new Map(GROUPS.flatMap((g) => areas.filter((a) => a.group === g.id)).map((a, index) => [a.id, index]));
   return (
-    <section aria-labelledby="routes-title" className="section">
+    <section aria-labelledby="routes-title" className="section routes-section">
       <h2 id="routes-title">Where are you headed?</h2>
-      <ul className="routes">
-        {areas.map((area, index) => {
-          const active = selected === area.id;
-          const [toward, ...rest] = area.label.split(" to ");
-          return (
-            <li key={area.id} style={{ animationDelay: `${index * 45}ms` }}>
-              <button
-                type="button"
-                className={`route${active ? " route--active" : ""}`}
-                aria-pressed={active}
-                onClick={() => onSelect(area.id)}
-              >
-                <span className="route__top">
-                  <span className="route__via">{area.via}</span>
-                  <span
-                    className="pill"
-                    style={{ background: CONDITION_COLOR[area.worst], color: CONDITION_TEXT[area.worst] }}
-                  >
-                    {area.worst}
+      {GROUPS.map((group) => {
+        const mine = areas.filter((area) => area.group === group.id);
+        if (mine.length === 0) return null;
+        return (
+          <div key={group.id} className="routes-group">
+            <h3 className="routes-group__title" id={`routes-${group.id}`}>
+              {group.title}
+            </h3>
+            <ul className={`routes routes--${group.id}`} aria-labelledby={`routes-${group.id}`}>
+              {mine.map((area) => {
+                const index = order.get(area.id) ?? 0;
+            const active = selected === area.id;
+            const [toward, ...rest] = area.label.split(" to ");
+            return (
+              <li key={area.id} style={{ animationDelay: `${index * 45}ms` }}>
+                <button
+                  type="button"
+                  className={`route${active ? " route--active" : ""}`}
+                  aria-pressed={active}
+                  onClick={() => onSelect(area.id)}
+                >
+                  <span className="route__top">
+                    <span className="route__via">{area.via}</span>
+                    <span
+                      className="pill"
+                      style={{ background: CONDITION_COLOR[area.worst], color: CONDITION_TEXT[area.worst] }}
+                    >
+                      {area.worst}
+                    </span>
                   </span>
-                </span>
-                <span className="route__label">
-                  {rest.length ? (
-                    <>
-                      <span className="route__toward">{toward} to</span> {rest.join(" to ")}
-                    </>
-                  ) : (
-                    area.label
-                  )}
-                </span>
-                {area.strip ? <MiniStrip strip={area.strip} /> : <MilesBar area={area} />}
-                <span className="route__detail">{detail(area)}</span>
-                <Snow area={area} outlook={outlook} />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                  <span className="route__label">
+                    {rest.length ? (
+                      <>
+                        <span className="route__toward">{toward} to</span> {rest.join(" to ")}
+                      </>
+                    ) : (
+                      area.label
+                    )}
+                  </span>
+                  {area.strip ? <MiniStrip strip={area.strip} /> : <MilesBar area={area} />}
+                  <span className="route__detail">{detail(area)}</span>
+                  <Snow area={area} outlook={outlook} />
+                </button>
+              </li>
+            );
+              })}
+            </ul>
+          </div>
+        );
+      })}
     </section>
   );
 }

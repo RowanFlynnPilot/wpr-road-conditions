@@ -136,6 +136,12 @@ crashes/incidents, plus scheduled closures as their own count. Events from the W
 `planned`: shown amber, folded under "Roadwork and scheduled closures", and never called "Road closed"
 (real example: overnight-only ramp closures listed all day as full closures).
 
+Each area has a `group` (`area`, `near`, `far`; `config.AREA_GROUP`) that decides which row of cards it
+sits in. Highway shapes are thinned before they are written (`polyline.simplify`,
+`config.SHAPE_TOLERANCE_DEGREES`, about 55 feet): 55,000 points became 3,400 and the file went from
+1.2 MB to about 160 kB. Miles are measured on the full shape. The page remembers a reader's last pick in
+`localStorage`; a route in the link still wins.
+
 Each route area also carries a `strip`: the route as a line from 0 to 1 along its stops (towns), with
 condition `spans`, event and camera `marks`, and a 24-hour forecast per stop. The county has no strip.
 Top-level `current`, `outlook` (36 hourly rows for Wausau), `sun`, `impact`, `stations` and `signs` come

@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 
 from . import geo, polyline, roads, weather
 from .config import (
+    AREA_GROUP,
     AREAS,
     CONDITIONS,
     COUNTY_SAME,
@@ -30,6 +31,7 @@ from .config import (
     REGION_ID,
     ROUTES,
     RWIS_MAX_AGE_SECONDS,
+    SHAPE_TOLERANCE_DEGREES,
     RWIS_MAX_DEGREES_FROM_MEDIAN,
     RWIS_MAX_MILES_OFF_ROUTE,
     SIGN_FILLER,
@@ -97,9 +99,10 @@ def build_segments(raw: list[dict]) -> list[dict]:
             "condition": condition,
             "surface": item["RoadSurface"],
             "areas": areas,
+            # Measured on the full shape; only what the map draws is thinned.
             "miles": round(sum(polyline.miles(line) for line in lines), 2),
             "updated": item["LastUpdated"],
-            "lines": lines,
+            "lines": [polyline.simplify(line, SHAPE_TOLERANCE_DEGREES) for line in lines],
         })
     return segments
 
@@ -211,6 +214,7 @@ def _summarize(area_id: str, label: str, via: str, segments, events, alerts) -> 
     my_events = [e for e in events if area_id in e["areas"]]
     return {
         "id": area_id,
+        "group": AREA_GROUP[area_id],
         "label": label,
         "via": via,
         "worst": reported[-1] if reported else NO_REPORT,

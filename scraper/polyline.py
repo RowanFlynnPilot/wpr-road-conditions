@@ -42,6 +42,34 @@ def encode(points: list[Point]) -> str:
     return "".join(out)
 
 
+def simplify(points: list[Point], tolerance: float) -> list[Point]:
+    """Douglas-Peucker: drop points that sit within `tolerance` degrees of the line
+    through their neighbours. The ends always stay, so stretches still meet."""
+    if len(points) < 3:
+        return points
+    keep = [False] * len(points)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(points) - 1)]
+    while stack:
+        first, last = stack.pop()
+        (ay, ax), (by, bx) = points[first], points[last]
+        # Longitude degrees are shorter than latitude degrees this far north.
+        squash = cos(radians(ay))
+        dx, dy = (bx - ax) * squash, by - ay
+        span = dx * dx + dy * dy
+        worst, at = 0.0, None
+        for i in range(first + 1, last):
+            px, py = (points[i][1] - ax) * squash, points[i][0] - ay
+            t = max(0.0, min(1.0, (px * dx + py * dy) / span)) if span else 0.0
+            off = sqrt((px - t * dx) ** 2 + (py - t * dy) ** 2)
+            if off > worst:
+                worst, at = off, i
+        if at is not None and worst > tolerance:
+            keep[at] = True
+            stack += [(first, at), (at, last)]
+    return [p for p, kept in zip(points, keep) if kept]
+
+
 def miles(points: list[Point]) -> float:
     total = 0.0
     for (lat1, lon1), (lat2, lon2) in zip(points, points[1:]):
