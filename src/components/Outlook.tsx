@@ -2,21 +2,72 @@ import { WX_LABEL, dayKey, hourLabel, snowAmount, weekday, when } from "../condi
 import type { Hour } from "../types";
 import { SnowflakeIcon, WxIcon } from "./icons";
 
-const CELL = 25;
+const CELL = 23; // 36 hours plus the row names fit the page without scrolling on a desktop
 const PAD_X = 14;
-const Y = { day: 16, icon: 28, hour: 64, tempTop: 92, tempBottom: 150, snowTop: 176, snowBottom: 226, gust: 250 };
+const Y = {
+  day: 16, icon: 28, hour: 64, nightTop: 22, nightBottom: 72,
+  tempTop: 98, tempBottom: 146, tempFloor: 158, pop: 183, snowTop: 196, snowBottom: 228, gust: 250,
+};
 const HEIGHT = 262;
+const MIN_BAR = 5; // a trace of snow still has to be visible
+// Row names sit in a column that stays put while the chart scrolls; `top` matches the rows above.
+const ROWS = [
+  { label: "Temperature", top: 112 },
+  { label: "Chance of precipitation", top: 170 },
+  { label: "Snow per hour", top: 204 },
+  { label: "Gusts, mph", top: 240 },
+];
 const TICK = 3; // label every third hour
 
 const x = (index: number) => PAD_X + index * CELL + CELL / 2;
 
-/** NWS writes "WINTER WEATHER AREA" or "MODERATE IMPACTS"; print "Winter weather area", "Moderate". */
-function level(text: string): string {
-  const plain = text.toLowerCase().replace(/\bimpacts?\b/g, "").trim();
-  return plain.charAt(0).toUpperCase() + plain.slice(1);
-}
+// The Weather Service's Winter Storm Severity Index has five steps. Its lowest, "WINTER
+// WEATHER AREA", means little on its own, so each step gets a name and what it means for driving.
+const SCALE: { match: string; name: string; means: string }[] = [
+  { match: "winter weather area", name: "Limited", means: "winter driving conditions" },
+  { match: "minor", name: "Minor", means: "use caution while driving" },
+  { match: "moderate", name: "Moderate", means: "hazardous driving" },
+  { match: "major", name: "Major", means: "dangerous driving, avoid travel" },
+  { match: "extreme", name: "Extreme", means: "travel may be impossible" },
+];
+const step = (text: string) => SCALE.findIndex((s) => text.toLowerCase().includes(s.match));
 
 const DAY_NAME = ["Today", "Tomorrow", "Day after"];
+
+function Impact({ impact }: { impact: { day: number; level: string }[] }) {
+  return (
+    <div className="impact">
+      <p className="impact__title">
+        <SnowflakeIcon />
+        <strong>Storm impact outlook</strong>
+        <span className="impact__src">NWS Winter Storm Severity Index</span>
+      </p>
+      <ul className="impact__days">
+        {impact.map(({ day, level }) => {
+          const at = step(level);
+          const known = at >= 0;
+          return (
+            <li key={day} className="impact__day">
+              <span className="impact__when">{DAY_NAME[day - 1]}</span>
+              {known && (
+                <span className="meter" aria-hidden="true">
+                  {SCALE.map((s, i) => (
+                    <i key={s.name} className={i <= at ? `meter__step meter__step--on meter__step--${at}` : "meter__step"} />
+                  ))}
+                </span>
+              )}
+              <span className="impact__level">
+                <strong>{known ? SCALE[at]!.name : level}</strong>
+                {known && <span className="impact__means">{SCALE[at]!.means}</span>}
+                {known && <span className="sr-only">, level {at + 1} of 5</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
 
 interface Props {
   hours: Hour[];
@@ -55,7 +106,7 @@ function Stats({ hours, now }: { hours: Hour[]; now: number }) {
         <dd>{low.temp}°</dd>
         <dd className="stat__note">
           About {when(low.t, now)}
-          {chill.feels < low.temp - 3 && ` · feels like ${chill.feels}°`}
+          {vis.length > 0 && chill.feels < low.temp - 3 && ` · feels like ${chill.feels}°`}
         </dd>
       </div>
       <div className="stat">
@@ -66,11 +117,22 @@ function Stats({ hours, now }: { hours: Hour[]; now: number }) {
           {gust && gust.gust! >= 30 && snow >= 1 && " · blowing snow likely"}
         </dd>
       </div>
-      <div className={vis.length ? "stat stat--hot" : "stat"}>
-        <dt>Visibility</dt>
-        <dd>{vis.length ? `Down to ${Math.min(...vis.map((h) => h.vis!))} mi` : "Good"}</dd>
-        <dd className="stat__note">{vis.length ? `From about ${when(vis[0]!.t, now)}` : "No fog or heavy snow forecast"}</dd>
-      </div>
+      {/* Visibility only when there is something to say; otherwise the wind chill is the better fourth fact. */}
+      {vis.length ? (
+        <div className="stat stat--hot">
+          <dt>Visibility</dt>
+          <dd>Down to {Math.min(...vis.map((h) => h.vis!))} mi</dd>
+          <dd className="stat__note">From about {when(vis[0]!.t, now)}</dd>
+        </div>
+      ) : (
+        <div className={chill.feels <= 0 ? "stat stat--hot" : "stat"}>
+          <dt>Feels like</dt>
+          <dd>{chill.feels}°</dd>
+          <dd className="stat__note">
+            {chill.feels < chill.temp - 2 ? "Lowest wind chill" : "No wind chill to speak of"}, about {when(chill.t, now)}
+          </dd>
+        </div>
+      )}
     </dl>
   );
 }
@@ -83,14 +145,23 @@ function Chart({ hours }: { hours: Hour[] }) {
   const tempY = (t: number) =>
     hi === lo ? (Y.tempTop + Y.tempBottom) / 2 : Y.tempTop + ((hi - t) / (hi - lo)) * (Y.tempBottom - Y.tempTop);
   const line = hours.map((h, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${tempY(h.temp).toFixed(1)}`).join(" ");
+  const area = `${line} L${x(hours.length - 1).toFixed(1)},${Y.tempFloor} L${x(0).toFixed(1)},${Y.tempFloor} Z`;
   const peak = Math.max(...hours.map((h) => h.snow));
-  // Bars are inches per hour; an inch an hour fills the band unless it snows harder.
+  // Bars are inches per hour; half an inch an hour fills the band unless it snows harder.
   const scale = Math.max(peak, 0.5);
-  const snowY = (s: number) => Y.snowBottom - (s / scale) * (Y.snowBottom - Y.snowTop);
+  const band = Y.snowBottom - Y.snowTop;
+  const barHeight = (s: number) => Math.max(MIN_BAR, (s / scale) * band);
   const total = hours.reduce((sum, h) => sum + h.snow, 0);
+  const anySnow = hours.some((h) => h.snow >= 0.01);
   const freezing = tempY(32);
 
-  // Contiguous night runs, for shading.
+  // The coldest hour gets the label its nearest three-hour tick would have had.
+  const coldest = temps.indexOf(lo);
+  const ticks = hours.map((_, i) => i).filter((i) => i % TICK === 0);
+  const nearest = ticks.reduce((a, b) => (Math.abs(b - coldest) < Math.abs(a - coldest) ? b : a));
+  const labelled = ticks.map((i) => (i === nearest ? coldest : i));
+
+  // Contiguous night runs, for the band behind the icons.
   const nights: [number, number][] = [];
   hours.forEach((h, i) => {
     if (h.day) return;
@@ -101,113 +172,156 @@ function Chart({ hours }: { hours: Hour[] }) {
   const days = hours
     .map((h, i) => ({ h, i }))
     .filter(({ h, i }) => i === 0 || dayKey(h.t) !== dayKey(hours[i - 1]!.t));
+  // Each tick speaks for its three hours: the highest chance among them.
+  const chance = (i: number) => Math.max(...hours.slice(i, i + TICK).map((h) => h.pop));
 
   const summary =
     `Hourly forecast for Wausau, ${hourLabel(hours[0]!.t)} ${weekday(hours[0]!.t)} to ` +
     `${hourLabel(hours.at(-1)!.t)} ${weekday(hours.at(-1)!.t)}. Temperatures from ${lo} to ${hi} degrees. ` +
-    (total >= 0.1 ? `${snowAmount(total)} of snow in total.` : "No snow.");
+    `Chance of precipitation up to ${Math.max(...hours.map((h) => h.pop))} percent. ` +
+    (total >= 0.1 ? `${snowAmount(total)} of snow in total.` : anySnow ? "Only a trace of snow." : "No snow.");
 
   return (
     <div className="chart" tabIndex={0} role="group" aria-label="Hourly forecast chart, scrollable">
-      <svg width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} role="img" aria-label={summary}>
-        {nights.map(([from, to]) => (
-          <rect
-            key={from}
-            className="chart__night"
-            x={PAD_X + from * CELL}
-            y={22}
-            width={(to - from) * CELL}
-            height={HEIGHT - 22}
-            rx="6"
-          />
-        ))}
-        {days.map(({ h, i }) => (
-          <g key={h.t}>
-            {i > 0 && <line className="chart__midnight" x1={PAD_X + i * CELL} x2={PAD_X + i * CELL} y1={4} y2={HEIGHT} />}
-            {hours.length - i >= 4 && (
-              <text className="chart__day" x={PAD_X + i * CELL + 6} y={Y.day}>
-                {i === 0 ? "Today" : weekday(h.t)}
-              </text>
-            )}
-          </g>
-        ))}
-
-        {hours.map((h, i) =>
-          i % TICK === 0 ? (
+      <div className="chart__body" style={{ width: width + 92 }}>
+        <div className="chart__rows" aria-hidden="true">
+          {ROWS.map((row) => (
+            <span key={row.label} style={{ top: row.top }}>
+              {row.label}
+            </span>
+          ))}
+        </div>
+        <svg width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} role="img" aria-label={summary}>
+          <defs>
+            <linearGradient id="chart-temp-fill" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor="currentColor" stopOpacity="0.16" />
+              <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {nights.map(([from, to]) => (
+            <rect
+              key={from}
+              className="chart__night"
+              x={PAD_X + from * CELL}
+              y={Y.nightTop}
+              width={(to - from) * CELL}
+              height={Y.nightBottom - Y.nightTop}
+              rx="6"
+            />
+          ))}
+          {days.map(({ h, i }) => (
             <g key={h.t}>
-              <g className={`chart__icon chart__icon--${h.wx}`} transform={`translate(${x(i) - 10}, ${Y.icon})`}>
-                <title>{WX_LABEL[h.wx]}</title>
-                <WxIcon wx={h.wx} day={h.day} />
+              {i > 0 && <line className="chart__midnight" x1={PAD_X + i * CELL} x2={PAD_X + i * CELL} y1={4} y2={HEIGHT} />}
+              {hours.length - i >= 4 && (
+                <text className="chart__day" x={PAD_X + i * CELL + 6} y={Y.day}>
+                  {i === 0 ? "Today" : weekday(h.t)}
+                </text>
+              )}
+            </g>
+          ))}
+
+          {ticks.map((i) => {
+            const h = hours[i]!;
+            return (
+              <g key={h.t}>
+                <g className={`chart__icon chart__icon--${h.wx}`} transform={`translate(${x(i) - 10}, ${Y.icon})`}>
+                  <title>{WX_LABEL[h.wx]}</title>
+                  <WxIcon wx={h.wx} day={h.day} />
+                </g>
+                <text className="chart__hour" x={x(i)} y={Y.hour}>
+                  {hourLabel(h.t).replace(".m.", "").replace(" ", "")}
+                </text>
               </g>
-              <text className="chart__hour" x={x(i)} y={Y.hour}>
-                {hourLabel(h.t).replace(".m.", "").replace(" ", "")}
+            );
+          })}
+
+          <path className="chart__area" d={area} />
+          {lo < 32 && hi > 32 && (
+            <g>
+              <line className="chart__freeze" x1={PAD_X} x2={width - PAD_X} y1={freezing} y2={freezing} />
+              <text className="chart__freeze-label" x={width - PAD_X - 2} y={freezing - 4}>
+                32° freezing
               </text>
             </g>
-          ) : null,
-        )}
+          )}
+          <path className="chart__temp" d={line} />
+          {labelled.map((i) => {
+            const h = hours[i]!;
+            const low = i === coldest;
+            return (
+              <g key={h.t}>
+                <circle className={low ? "chart__dot chart__dot--low" : "chart__dot"} cx={x(i)} cy={tempY(h.temp)} r={low ? 4.2 : 3.2} />
+                <text
+                  className={low ? "chart__temp-label chart__temp-label--low" : "chart__temp-label"}
+                  // "Low 7°" is wider than a plain reading: keep it inside the chart at either end.
+                  x={low ? Math.min(Math.max(x(i), PAD_X + 22), width - PAD_X - 22) : x(i)}
+                  y={low ? tempY(h.temp) + 18 : tempY(h.temp) - 9}
+                >
+                  {low ? `Low ${h.temp}°` : `${h.temp}°`}
+                </text>
+              </g>
+            );
+          })}
 
-        {lo < 32 && hi > 32 && (
-          <g>
-            <line className="chart__freeze" x1={PAD_X} x2={width - PAD_X} y1={freezing} y2={freezing} />
-            <text className="chart__freeze-label" x={width - PAD_X - 2} y={freezing - 4}>
-              32° freezing
-            </text>
-          </g>
-        )}
-        <path className="chart__temp" d={line} />
-        {hours.map((h, i) =>
-          i % TICK === 0 ? (
-            <g key={h.t}>
-              <circle className="chart__dot" cx={x(i)} cy={tempY(h.temp)} r="3.2" />
-              <text className="chart__temp-label" x={x(i)} y={tempY(h.temp) - 9}>
-                {h.temp}°
-              </text>
-            </g>
-          ) : null,
-        )}
-
-        <line className="chart__base" x1={PAD_X} x2={width - PAD_X} y1={Y.snowBottom} y2={Y.snowBottom} />
-        {total < 0.1 ? (
-          <text className="chart__none" x={PAD_X + 6} y={Y.snowBottom - 8}>
-            No snow in this forecast
-          </text>
-        ) : (
-          hours.map((h, i) =>
-            h.snow >= 0.01 ? (
-              <rect
-                key={h.t}
-                className="chart__snow"
-                x={PAD_X + i * CELL + 3}
-                y={snowY(h.snow)}
-                width={CELL - 6}
-                height={Y.snowBottom - snowY(h.snow)}
-                rx="2"
+          <line className="chart__base" x1={PAD_X} x2={width - PAD_X} y1={Y.pop - 17} y2={Y.pop - 17} />
+          {ticks.map((i) => {
+            const pop = chance(i);
+            return (
+              <text
+                key={hours[i]!.t}
+                className={pop >= 50 ? "chart__pop chart__pop--likely" : pop >= 20 ? "chart__pop chart__pop--some" : "chart__pop"}
+                x={x(i)}
+                y={Y.pop}
               >
-                <title>{`${hourLabel(h.t)}: ${h.snow.toFixed(1)} in. of snow`}</title>
-              </rect>
-            ) : null,
-          )
-        )}
+                {pop}%
+              </text>
+            );
+          })}
 
-        {hours.map((h, i) =>
-          i % TICK === 0 && h.gust !== null ? (
-            <text key={h.t} className={h.gust >= 30 ? "chart__gust chart__gust--strong" : "chart__gust"} x={x(i)} y={Y.gust}>
-              {h.gust}
+          <line className="chart__base" x1={PAD_X} x2={width - PAD_X} y1={Y.snowBottom} y2={Y.snowBottom} />
+          {!anySnow ? (
+            <text className="chart__none" x={PAD_X + 6} y={Y.snowBottom - 9}>
+              No snow in this forecast
             </text>
-          ) : null,
-        )}
-      </svg>
+          ) : (
+            hours.map((h, i) =>
+              h.snow >= 0.01 ? (
+                <rect
+                  key={h.t}
+                  className={h.snow < 0.1 ? "chart__snow chart__snow--trace" : "chart__snow"}
+                  x={PAD_X + i * CELL + 3}
+                  y={Y.snowBottom - barHeight(h.snow)}
+                  width={CELL - 6}
+                  height={barHeight(h.snow)}
+                  rx="2"
+                >
+                  <title>{`${hourLabel(h.t)}: ${h.snow < 0.1 ? "under 0.1" : h.snow.toFixed(1)} in. of snow`}</title>
+                </rect>
+              ) : null,
+            )
+          )}
+
+          {ticks.map((i) => {
+            const h = hours[i]!;
+            return h.gust !== null ? (
+              <text key={h.t} className={h.gust >= 25 ? "chart__gust chart__gust--strong" : "chart__gust"} x={x(i)} y={Y.gust}>
+                {h.gust}
+              </text>
+            ) : null;
+          })}
+        </svg>
+      </div>
       <p className="chart__key">
         <span>
-          <i className="key key--temp" /> Temperature
+          <i className="key key--night" /> After dark
         </span>
-        <span>
-          <i className="key key--snow" /> Snow per hour{total >= 0.1 && ` (tallest ${peak < 0.1 ? "under 0.1" : peak.toFixed(1)}″)`}
-        </span>
-        <span>
-          <i className="key key--night" /> Dark
-        </span>
-        <span>Bottom row: wind gusts, mph</span>
+        {anySnow && (
+          <span>
+            <i className={peak < 0.1 ? "key key--snow key--trace" : "key key--snow"} />{" "}
+            {peak < 0.1 ? "Light snow, under 0.1″ an hour" : `Snow, up to ${peak.toFixed(1)}″ an hour`}
+          </span>
+        )}
+        <span>Percentages are the highest chance in each three hours</span>
       </p>
     </div>
   );
@@ -220,20 +334,7 @@ export function Outlook({ hours, impact, now }: Props) {
         <h2 id="outlook-title">The next {hours.length} hours in Wausau</h2>
         <p className="section__note">National Weather Service forecast</p>
       </div>
-      {impact.length > 0 && (
-        <p className="impact">
-          <SnowflakeIcon />
-          <span>
-            <strong>Storm impact outlook</strong>
-            {impact.map(({ day, level: l }) => (
-              <span key={day} className="impact__day">
-                {DAY_NAME[day - 1]}: {level(l)}
-              </span>
-            ))}
-            <span className="impact__src">NWS Winter Storm Severity Index</span>
-          </span>
-        </p>
-      )}
+      {impact.length > 0 && <Impact impact={impact} />}
       <Stats hours={hours} now={now} />
       <Chart hours={hours} />
     </section>

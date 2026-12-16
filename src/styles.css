@@ -1346,31 +1346,90 @@ button {
 
 /* --- Outlook --------------------------------------------------------------- */
 .impact {
-  display: flex;
-  gap: 10px;
+  display: grid;
+  gap: 8px;
   margin-bottom: 14px;
-  padding: 10px 14px;
+  padding: 12px 14px;
   background: var(--teal-tint);
   border-radius: 8px;
   color: var(--spruce);
   font-size: 0.92rem;
 }
 
-.impact svg {
-  flex: none;
-  margin-top: 2px;
+.impact__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
 }
 
-.impact > span {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 14px;
+.impact__title svg {
+  flex: none;
 }
 
 .impact__src {
+  margin-left: auto;
   color: var(--teal-dark);
-  font-size: 0.8rem;
-  align-self: center;
+  font-size: 0.78rem;
+}
+
+.impact__days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.impact__day {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.impact__when {
+  flex: none;
+  min-width: 7.4em;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.impact__means {
+  margin-left: 6px;
+}
+
+.impact__means::before {
+  content: "· ";
+}
+
+/* Five steps, filled up to the day's level; the level is always written beside it. */
+.meter {
+  flex: none;
+  display: inline-flex;
+  gap: 3px;
+}
+
+.meter__step {
+  width: 15px;
+  height: 9px;
+  background: rgba(22, 48, 44, 0.14);
+  border-radius: 2px;
+}
+
+.meter__step--on {
+  background: var(--teal-dark);
+}
+
+.meter__step--2 {
+  background: #b26a00;
+}
+
+.meter__step--3,
+.meter__step--4 {
+  background: var(--danger);
 }
 
 .stats {
@@ -1417,16 +1476,44 @@ button {
 
 .chart {
   margin-top: 10px;
-  padding: 14px 6px 10px;
+  padding: 14px 0 10px;
   background: var(--paper);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   overflow-x: auto;
 }
 
+.chart__body {
+  display: flex;
+  margin: 0 auto;
+}
+
+/* Row names: stay in view while the chart scrolls sideways on a phone. */
+.chart__rows {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  flex: none;
+  width: 92px;
+  background: linear-gradient(90deg, var(--paper) 90%, transparent);
+}
+
+.chart__rows span {
+  position: absolute;
+  left: 8px;
+  width: 78px;
+  color: var(--muted);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
 .chart svg {
   display: block;
-  margin: 0 auto;
+  flex: none;
+  color: var(--teal-dark);
 }
 
 .chart text {
@@ -1436,7 +1523,46 @@ button {
 
 .chart__night {
   fill: #20304a;
-  opacity: 0.075;
+  opacity: 0.07;
+}
+
+.chart__area {
+  fill: url(#chart-temp-fill);
+}
+
+.chart__dot--low {
+  fill: var(--teal-dark);
+  stroke: var(--paper);
+}
+
+.chart text.chart__temp-label--low {
+  fill: var(--teal-dark);
+}
+
+.chart text.chart__pop {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  text-anchor: middle;
+  opacity: 0.7;
+}
+
+.chart text.chart__pop--some {
+  fill: var(--ink);
+  opacity: 1;
+}
+
+.chart text.chart__pop--likely {
+  fill: var(--teal-dark);
+  font-weight: 700;
+  opacity: 1;
+}
+
+.chart__snow--trace {
+  opacity: 0.55;
+}
+
+.key--trace {
+  opacity: 0.55;
 }
 
 .chart__midnight {
@@ -1522,6 +1648,9 @@ button {
 }
 
 .chart__key {
+  position: sticky; /* stays put while the chart scrolls sideways */
+  left: 0;
+  padding: 0 10px;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
