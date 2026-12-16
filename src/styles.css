@@ -1439,6 +1439,36 @@ button {
   color: var(--danger);
 }
 
+/* The steps fold away on phones only; wider, they are simply there. */
+.trip__fold > summary {
+  display: none;
+}
+
+@media (max-width: 699px) {
+  .trip__fold > summary {
+    display: block;
+    cursor: pointer;
+    width: fit-content;
+    min-height: 44px;
+    padding: 12px 0;
+    font-weight: 600;
+    color: var(--teal-dark);
+    list-style: none;
+  }
+
+  .trip__fold > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .trip__fold > summary::after {
+    content: " ↓";
+  }
+
+  .trip__fold[open] > summary::after {
+    content: " ↑";
+  }
+}
+
 .trip__steps {
   display: grid;
   margin: 16px 0 0;
@@ -3327,6 +3357,17 @@ button {
 
   .hub {
     width: min(300px, 80vw);
+  }
+}
+
+/* On a phone the banner map is a locator, not the way in: keep it small so the cards start sooner. */
+@media (max-width: 699px) {
+  .hub {
+    width: min(256px, 68vw);
+  }
+
+  .hero {
+    row-gap: 18px;
   }
 }
 

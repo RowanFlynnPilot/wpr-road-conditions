@@ -89,6 +89,8 @@ export function TripPlanner({ data, towns, origin: home, now, suggested, mapped,
   const [to, setTo] = useState<string | null>(linked?.to ?? null);
   const [ahead, setAhead] = useState(0); // hours from now
   const [copied, setCopied] = useState(false);
+  // On a phone the town-by-town steps wait for a tap, unless the reader came for this trip or has picked one.
+  const [steps, setSteps] = useState(() => linked !== null || window.matchMedia("(min-width: 700px)").matches);
   useEffect(() => {
     if (linked) onLinked();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -128,7 +130,10 @@ export function TripPlanner({ data, towns, origin: home, now, suggested, mapped,
     }
   };
   const time = (unix: number) => (dayKey(unix) === dayKey(now / 1000) ? clock(unix) : `${clock(unix)} ${weekday(unix)}`);
-  const changed = (what: string) => track("trip_plan", { changed: what });
+  const changed = (what: string) => {
+    setSteps(true);
+    track("trip_plan", { changed: what });
+  };
 
   const urgent = trip?.events.filter(isUrgent) ?? [];
   const closedNow = trip?.events.filter((e) => e.planned && e.fullClosure && inEffect(e, now)) ?? [];
@@ -216,6 +221,8 @@ export function TripPlanner({ data, towns, origin: home, now, suggested, mapped,
               ))}
             </ul>
           )}
+          <details className="trip__fold" open={steps} onToggle={(event) => setSteps(event.currentTarget.open)}>
+            <summary>The drive, town by town</summary>
           <ol className="trip__steps">
             <li className="trip__stop">
               <span className="trip__time mono">{time(trip.leave)}</span>
@@ -243,6 +250,7 @@ export function TripPlanner({ data, towns, origin: home, now, suggested, mapped,
               </li>
             ))}
           </ol>
+          </details>
           <p className="trip__actions">
             <button
               type="button"

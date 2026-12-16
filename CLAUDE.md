@@ -38,6 +38,8 @@ never waits on a forecast.
 - `scraper/geo.py` — places a point along a route's axis (the straight lines between its stops)
 - `scraper/fetch.py` — HTTP + file write only
 - `scraper/sample.py`, `make_sample.py` — invented data for tests and local front-end work
+- `scraper/rehearse.py` — turns the live pull into an invented storm or off-season pull for local
+  checks of states the page rarely sees (no key needed); never deploy its output
 - `scraper/probe.py` — prints what 511WI really returns (road names, polyline type, a camera record); run it first once the key exists
 - `src/` — React/Vite/TypeScript, Leaflet map; `src/types.ts` mirrors the JSON
 - `src/components/` — Flag (WPR masthead), Hero (verdict + Wausau now), RouteCards, RouteSheet + Strip
@@ -63,6 +65,7 @@ never waits on a forecast.
 python -m pip install -r scraper/requirements.txt; npm install
 python -m pytest scraper -q
 python -m scraper.make_sample; npm run dev      # sample data, no key needed
+python -m scraper.rehearse storm; npm run dev   # or `offseason`: the live pull, changed (invented)
 $env:WI511_KEY = "..."; python -m scraper.probe               # first: check assumptions
 python -m scraper.fetch; npm run dev                           # real data
 ```
@@ -253,8 +256,10 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   (its interval along the route's line) and `origin.clipLine` cuts the shape there.
 - A card says "Partially covered the whole way" when 90% or more of its reported miles share the
   worst condition: 511's stretches run past a route's ends, so the miles could exceed the drive's.
-- Storm and off-season states were rehearsed on Dec 15, 2026 with invented data made from a live
-  pull (not committed). Both passed; the storm found a card whose snow and trend lines overlapped.
+- Storm and off-season states were rehearsed on Dec 15, 2026 with `scraper.rehearse`. Both passed;
+  the storm found a card whose snow and trend lines overlapped. Run both again after layout changes.
+- On phones the banner map is smaller (256px) and the trip planner's town-by-town steps sit behind
+  "The drive, town by town" until the reader picks a trip or arrives by a trip link.
 - From another town the headline is written from that town's trips ("the drive to Minocqua").
   Trip trends come from `history[].segments` (each stretch's condition rank per run) and
   `origin.tripTrend`, which mirrors `build.trend`; keep the two in step.

@@ -1,4 +1,5 @@
 import copy
+import json
 from datetime import datetime, timezone
 
 import pytest
@@ -534,3 +535,25 @@ def test_history_keeps_each_stretch_condition_for_trip_trends(data):
     # Carried forward by the next run, which reads this one back.
     later = build_module.build_history(data, data["areas"], data["generatedAt"] + 600, data["segments"])
     assert later[-2]["segments"] == latest["segments"]
+
+
+def test_rehearsals_turn_a_normal_pull_into_a_storm_and_an_off_season():
+    from .rehearse import rehearse
+
+    now = sample.NOW
+    published = build_module.build(sample.WINTER, sample.EVENTS, sample.CAMERAS, sample.NWS, now=now, extras=sample.EXTRAS)
+    before = json.dumps(published)
+
+    storm = rehearse(published, "storm", now + 600)
+    assert [alert["event"] for alert in storm["alerts"]] == ["Winter Storm Warning"]
+    north = next(area for area in storm["areas"] if area["id"] == "north")
+    assert north["worst"] == "Travel Not Advised" and north["trend"] == "worse"
+    assert {990001, 990002, 990003} <= {event["id"] for event in storm["events"]}
+    assert all("_inside" not in segment for segment in storm["segments"])
+
+    quiet = rehearse(published, "offseason", now + 600)
+    assert quiet["inSeason"] is False and quiet["segments"] == []
+    assert {area["worst"] for area in quiet["areas"]} == {"No Report"}
+    assert all(area["strip"] is None or area["strip"]["spans"] == [] for area in quiet["areas"])
+
+    assert json.dumps(published) == before  # the input is left alone
