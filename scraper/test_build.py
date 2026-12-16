@@ -191,7 +191,7 @@ def test_roadwork_is_not_counted_as_an_incident(data):
 
 def test_scheduled_roadwork_closure_is_not_an_unplanned_closure(data):
     fox = area(data, "fox-valley")
-    assert (fox["closureCount"], fox["scheduledClosureCount"]) == (0, 1)
+    assert (fox["closureCount"], fox["closedNowCount"] + fox["scheduledClosureCount"]) == (0, 1)
     county = area(data, "county")
     assert (county["closureCount"], county["scheduledClosureCount"]) == (1, 0)
 
@@ -238,24 +238,46 @@ def test_camera_on_combined_roadway_matches_route(data):
     assert data["cameras"][0]["areas"] == ["county", "region", "south", "rapids"]
 
 
-def test_unknown_event_type_raises():
+def test_unknown_event_type_is_kept_and_reported():
     events = copy.deepcopy(sample.EVENTS)
     events[0]["EventType"] = "parade"
-    with pytest.raises(ValueError, match="Unknown 511WI event type"):
-        build(sample.WINTER, events, sample.CAMERAS, sample.NWS, now=sample.NOW)
+    built = build(sample.WINTER, events, sample.CAMERAS, sample.NWS, now=sample.NOW)
+    assert next(e for e in built["events"] if e["id"] == 501)["type"] == "parade"
+    assert built["unknown"] == ["event type 'parade'"]
 
 
-def test_unknown_condition_raises():
+def test_unknown_condition_becomes_no_report_and_is_reported():
     winter = copy.deepcopy(sample.WINTER)
     winter[0]["Overall Condition"] = "Slippery"
-    with pytest.raises(ValueError, match="Unknown winter road condition"):
-        build(winter, sample.EVENTS, sample.CAMERAS, sample.NWS, now=sample.NOW)
+    built = build(winter, sample.EVENTS, sample.CAMERAS, sample.NWS, now=sample.NOW)
+    assert next(s for s in built["segments"] if s["id"] == 1)["condition"] == "No Report"
+    assert built["unknown"] == ["winter road condition 'Slippery'"]
 
 
-def test_area_with_no_segments_raises():
+def test_nothing_unknown_in_a_normal_pull(data):
+    assert data["unknown"] == [] and data["inSeason"] is True
+
+
+def test_area_with_no_segments_reads_no_report():
     winter = [s for s in sample.WINTER if "US-10" not in s["RoadwayName"]]
-    with pytest.raises(ValueError, match="fox-valley"):
-        build(winter, sample.EVENTS, sample.CAMERAS, sample.NWS, now=sample.NOW)
+    built = build(winter, sample.EVENTS, sample.CAMERAS, sample.NWS, now=sample.NOW)
+    fox = area(built, "fox-valley")
+    assert fox["worst"] == "No Report" and fox["updated"] is None and fox["strip"]["spans"] == []
+    assert fox["closedNowCount"] + fox["scheduledClosureCount"] == 1  # its events still count
+
+
+def test_off_season_with_no_winter_reports_still_builds(full):
+    built = build([], sample.EVENTS, sample.CAMERAS, sample.NWS, now=sample.NOW, extras=sample.EXTRAS)
+    assert built["inSeason"] is False and built["segments"] == []
+    assert {a["worst"] for a in built["areas"]} == {"No Report"}
+    assert len(built["events"]) == len(full["events"]) and len(built["cameras"]) == len(full["cameras"])
+    assert built["outlook"] and built["current"]
+
+
+def test_scheduled_closure_in_effect_is_counted_as_closed_now(data):
+    # The sample US 10 ramp closure runs all day today.
+    fox = area(data, "fox-valley")
+    assert fox["closedNowCount"] == 1 and fox["scheduledClosureCount"] == 0
 
 
 # --- Optional sources -------------------------------------------------------
@@ -381,9 +403,10 @@ def test_a_broken_optional_source_is_dropped_not_fatal(capsys):
 
 def test_a_broken_required_source_is_still_fatal():
     from .fetch import build_safely
+    # A shape change (a missing field), unlike an unknown value, still stops the run.
     winter = copy.deepcopy(sample.WINTER)
-    winter[0]["Overall Condition"] = "Slippery"
-    with pytest.raises(ValueError, match="Unknown winter road condition"):
+    del winter[0]["EncodedPolyline"]
+    with pytest.raises(KeyError):
         build_safely({"winter": winter, "events": sample.EVENTS, "cameras": sample.CAMERAS, "nws": sample.NWS}, {}, now=sample.NOW)
 
 

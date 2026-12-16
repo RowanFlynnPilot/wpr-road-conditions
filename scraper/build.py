@@ -92,12 +92,17 @@ def _runs_inside(line: list[polyline.Point], bbox) -> list[list[polyline.Point]]
     return runs
 
 
-def build_segments(raw: list[dict]) -> list[dict]:
+def build_segments(raw: list[dict], unknown: list[str] | None = None) -> list[dict]:
+    """`unknown` collects values 511WI sent that config.py does not list. They no
+    longer fail the run: the page keeps publishing and the fetch logs a warning."""
+    unknown = [] if unknown is None else unknown
     segments = []
     for item in raw:
         condition = item["Overall Condition"]
         if condition not in CONDITIONS and condition != NO_REPORT:
-            raise ValueError(f"Unknown winter road condition: {condition!r}")
+            # Never guess how bad a word we have not seen is: show it as no report.
+            unknown.append(f"winter road condition {condition!r}")
+            condition = NO_REPORT
         lines = _lines(item["EncodedPolyline"])
         if not lines:
             continue
@@ -144,11 +149,13 @@ def build_segments(raw: list[dict]) -> list[dict]:
     return segments
 
 
-def build_events(raw: list[dict], now: int) -> list[dict]:
+def build_events(raw: list[dict], now: int, unknown: list[str] | None = None) -> list[dict]:
+    unknown = [] if unknown is None else unknown
     events = []
     for item in raw:
         if item["EventType"] not in EVENT_TYPES:
-            raise ValueError(f"Unknown 511WI event type: {item['EventType']!r}")
+            # Kept under its own name; the page labels it "Incident".
+            unknown.append(f"event type {item['EventType']!r}")
         lat, lon = item["Latitude"], item["Longitude"]
         areas = _area_ids(item["RoadwayName"], lat, lon, item["County"])
         if not areas:
@@ -239,13 +246,14 @@ def build_alerts(raw: dict) -> list[dict]:
     return alerts
 
 
-def _summarize(area_id: str, label: str, via: str, segments, events, alerts) -> dict:
+def _in_effect(event: dict, now: int) -> bool:
+    return bool(event["window"]) and event["window"]["start"] <= now < event["window"]["end"]
+
+
+def _summarize(area_id: str, label: str, via: str, segments, events, alerts, now: int) -> dict:
+    # No segments is what the off season looks like (and a 511WI road-name change):
+    # the area reads "No Report" and the rest of the page carries on.
     mine = [s for s in segments if area_id in s["areas"]]
-    if not mine:
-        raise ValueError(
-            f"Area {area_id!r} matched no winter road segments. "
-            "Run `python -m scraper.probe` and check config.py against 511WI RoadwayName values."
-        )
     miles = {c: 0.0 for c in (*CONDITIONS, NO_REPORT)}
     for seg in mine:
         miles[seg["condition"]] += seg["miles"] * seg["share"].get(area_id, 1)
@@ -258,9 +266,13 @@ def _summarize(area_id: str, label: str, via: str, segments, events, alerts) -> 
         "via": via,
         "worst": reported[-1] if reported else NO_REPORT,
         "miles": {c: round(m, 1) for c, m in miles.items()},
-        "updated": max(s["updated"] for s in mine),
+        "updated": max((s["updated"] for s in mine), default=None),
         "closureCount": sum(1 for e in my_events if e["fullClosure"] and not e["planned"]),
-        "scheduledClosureCount": sum(1 for e in my_events if e["fullClosure"] and e["planned"]),
+        # Scheduled full closures: the ones whose posted hours include this moment, and the rest.
+        "closedNowCount": sum(1 for e in my_events if e["fullClosure"] and e["planned"] and _in_effect(e, now)),
+        "scheduledClosureCount": sum(
+            1 for e in my_events if e["fullClosure"] and e["planned"] and not _in_effect(e, now)
+        ),
         "incidentCount": sum(
             1 for e in my_events if e["type"] == "accidentsAndIncidents" and not e["fullClosure"]
         ),
@@ -427,8 +439,9 @@ def build(
     extras: dict | None = None,
 ) -> dict:
     extras = extras or {}
-    segments = build_segments(winter)
-    built_events = build_events(events, now)
+    unknown: list[str] = []
+    segments = build_segments(winter, unknown)
+    built_events = build_events(events, now, unknown)
     built_cameras = build_cameras(cameras, build_streams(extras["streams"]) if extras.get("streams") else None)
     # The Weather Service being down must not stop the road report: no alerts, and the page says so.
     alerts = build_alerts(nws) if nws else []
@@ -442,8 +455,12 @@ def build(
     observation = extras.get("observation")
     return {
         "generatedAt": now,
+        # False out of season, when 511WI reports no winter road conditions at all.
+        "inSeason": len(segments) > 0,
+        # Values 511WI sent that config.py does not know, for the run log.
+        "unknown": sorted(set(unknown)),
         "areas": [
-            {**_summarize(aid, label, via, segments, built_events, alerts), "strip": strips.get(aid)}
+            {**_summarize(aid, label, via, segments, built_events, alerts, now), "strip": strips.get(aid)}
             for aid, label, via, _ in AREAS
         ],
         "segments": segments,

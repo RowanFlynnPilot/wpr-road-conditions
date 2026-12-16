@@ -29,6 +29,8 @@ NOTES
   triggers the save error.
 - "height" is only the placeholder until the page reports its real height.
 - To open on one route, add it to the article link:
-  your-article-url#north   (county, south, north, west, east, fox-valley)
+  your-article-url#marshfield
+  The names: county, region, marshfield, rapids, antigo, medford, rhinelander,
+  south, north, west, east, fox-valley
 - Check it worked: https://rowanflynnpilot.github.io/wpr-road-conditions/embed-test.html
   shows the same snippet on a plain page.

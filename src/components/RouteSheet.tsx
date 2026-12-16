@@ -223,10 +223,12 @@ export function RouteSheet({ area, segments, events, cameras, travelTimes, now, 
           <span className="pill pill--lg" style={{ background: CONDITION_COLOR[area.worst], color: CONDITION_TEXT[area.worst] }}>
             {area.worst}
           </span>
-          <span className="sheet__reported mono">511 report {ago(area.updated, now)}</span>
+          <span className="sheet__reported mono">
+            {area.updated === null ? "No winter road report from 511" : `511 report ${ago(area.updated, now)}`}
+          </span>
         </p>
       </header>
-      {area.strip && <RouteStrip strip={area.strip} events={events} cameras={cameras} onCamera={onCamera} />}
+      {area.strip && <RouteStrip strip={area.strip} events={events} cameras={cameras} now={now} onCamera={onCamera} />}
       <Breakdown area={area} />
       {!area.strip && (area.id === REGION_ID ? <Counties segments={segments} /> : <Highways segments={segments} />)}
       {area.id === "county" && <DriveTimes times={travelTimes} now={now} />}

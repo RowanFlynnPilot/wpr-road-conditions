@@ -20,6 +20,7 @@ function detail(area: Area): string {
   }
   if (area.closureCount > 0) parts.push(plural(area.closureCount, "closure"));
   if (area.incidentCount > 0) parts.push(plural(area.incidentCount, "crash", "crashes"));
+  if (area.closedNowCount > 0) parts.push(`${area.closedNowCount} closed now (scheduled)`);
   if (area.scheduledClosureCount > 0) parts.push(`${area.scheduledClosureCount} scheduled`);
   if (area.alertCount > 0) parts.push("weather alert");
   return parts.length ? parts.join(" · ") : "No problems reported";

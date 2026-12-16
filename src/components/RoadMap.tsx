@@ -170,7 +170,7 @@ export function RoadMap({ data, areaId, now, onCamera }: Props) {
                 <Marker key={`r${event.id}`} position={[event.lat, event.lon]} icon={ICONS.routine} opacity={dim(event)}>
                   <Popup>
                     <p className="popup__title" style={{ color: ROUTINE_COLOR }}>
-                      {eventLabel(event)}
+                      {eventLabel(event, now)}
                     </p>
                     <p>{event.description}</p>
                   </Popup>
@@ -229,7 +229,7 @@ export function RoadMap({ data, areaId, now, onCamera }: Props) {
             >
               <Popup>
                 <p className="popup__title" style={{ color: URGENT_COLOR }}>
-                  {eventLabel(event)}
+                  {eventLabel(event, now)}
                 </p>
                 <p>{event.description}</p>
                 <p className="mono popup__time">Updated {ago(event.updated, now)}</p>

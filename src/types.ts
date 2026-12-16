@@ -15,8 +15,11 @@ export interface Area {
   via: string;
   worst: Condition;
   miles: Record<Condition, number>;
-  updated: number;
+  /** Null when 511 has no winter report for this area (the off season). */
+  updated: number | null;
   closureCount: number;
+  /** Scheduled full closures whose posted hours include now. */
+  closedNowCount: number;
   scheduledClosureCount: number;
   incidentCount: number;
   alertCount: number;
@@ -108,7 +111,8 @@ export interface Segment {
 
 export interface RoadEvent {
   id: number;
-  type: "roadwork" | "closures" | "accidentsAndIncidents" | "specialEvents";
+  /** One of the four known types, or whatever new one 511 starts sending. */
+  type: "roadwork" | "closures" | "accidentsAndIncidents" | "specialEvents" | (string & {});
   roadway: string;
   description: string;
   county: string | null;
@@ -147,6 +151,8 @@ export interface Alert {
 
 export interface Conditions {
   generatedAt: number;
+  /** False when 511 is reporting no winter road conditions at all. */
+  inSeason: boolean;
   areas: Area[];
   segments: Segment[];
   events: RoadEvent[];

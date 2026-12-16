@@ -134,6 +134,13 @@ def main() -> None:
         regions = sorted({str(r) for n in extras["notices"] for r in (n.get("Regions") or [])})
         print(f"511WI alerts: {len(extras['notices'])}; Regions values: {regions}")
     data = build_safely(required, extras, now=int(time.time()))
+    for value in data["unknown"]:
+        print(f"::warning::511WI sent an unknown {value}. Add it to scraper/config.py.")
+    for area in data["areas"]:
+        if data["inSeason"] and area["updated"] is None:
+            print(f"::warning::Area {area['id']} matched no winter road segments. Check config.py against 511WI road names.")
+    if not data["inSeason"]:
+        print("::notice::511WI returned no winter road segments in coverage: publishing the off-season page.")
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
     print(

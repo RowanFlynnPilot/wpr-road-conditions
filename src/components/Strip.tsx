@@ -35,11 +35,12 @@ interface Props {
   strip: StripData;
   events: RoadEvent[];
   cameras: Camera[];
+  now: number;
   onCamera: (id: number) => void;
 }
 
 /** The whole route as a line: conditions, towns, trouble spots and cameras in travel order. */
-export function RouteStrip({ strip, events, cameras, onCamera }: Props) {
+export function RouteStrip({ strip, events, cameras, now, onCamera }: Props) {
   const spans = [...strip.spans].sort(
     (a, b) => CONDITION_ORDER.indexOf(b.condition) - CONDITION_ORDER.indexOf(a.condition),
   );
@@ -58,10 +59,10 @@ export function RouteStrip({ strip, events, cameras, onCamera }: Props) {
                 key={`e${mark.id}`}
                 className="strip__event"
                 style={{ left: pct(mark.at) }}
-                title={`${eventLabel(event)}: ${event.description}`}
+                title={`${eventLabel(event, now)}: ${event.description}`}
               >
                 <span className="sr-only">
-                  {eventLabel(event)}: {event.description}
+                  {eventLabel(event, now)}: {event.description}
                 </span>
               </span>
             );

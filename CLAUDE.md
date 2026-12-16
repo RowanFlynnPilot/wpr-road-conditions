@@ -19,7 +19,7 @@ One workflow (`.github/workflows/deploy.yml`) fetches, builds and deploys on eve
 throttles scheduled runs badly (the 10-minute cron did not fire once in the repo's first two hours),
 so each run's `next` job waits eight minutes and dispatches the following run itself; the cron is only
 the safety net that restarts that chain. Data is
-never committed. If the fetch or build raises, the run fails, the last good deploy stays live, and
+never committed. If the fetch or build raises (a required 511WI call fails, or its shape changes), the run fails, the last good deploy stays live, and
 the page shows its own "more than 30 minutes old" warning. There is no cached fallback.
 
 That fail-fast rule covers the three required sources only (511WI roads, events, cameras). NWS alerts
@@ -96,9 +96,12 @@ confirmed (see "511WI API facts"). `python -m scraper.probe` re-prints them if 5
 
 Still unverified:
 
-1. Whether winter road segments are returned outside winter season (affects the zero-segment check in summer).
-2. An unknown event type or condition raises and fails the run. 511WI's docs were already missing one
-   event type, so expect this to fire someday; add the new value to `config.py`.
+1. What 511WI returns outside winter. The build no longer needs segments: with none, `inSeason` is
+   false, every area reads "No Report", the headline says 511 is not reporting winter conditions, and
+   events, cameras and weather carry on. Check the page on the first off-season run.
+2. An unknown event type or condition no longer fails the run. The event keeps its type (the page
+   labels it "Incident"), an unknown condition is shown as "No Report", and the fetch logs a
+   `::warning::` naming the value; add it to `config.py`.
 
 ## Other sources (all keyless, verified Dec 15, 2026)
 

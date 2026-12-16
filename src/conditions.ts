@@ -26,7 +26,7 @@ export const CONDITION_TEXT: Record<Condition, string> = {
   "No Report": "#1f2a28",
 };
 
-export const EVENT_LABEL: Record<RoadEvent["type"], string> = {
+export const EVENT_LABEL: Record<string, string> = {
   accidentsAndIncidents: "Crash or incident",
   closures: "Lane or ramp closure",
   roadwork: "Roadwork",
@@ -57,7 +57,7 @@ export function eventLabel(event: RoadEvent, nowMs?: number): string {
     return inEffect(event, nowMs) ? "Closed now (scheduled)" : "Scheduled closure";
   }
   if (event.fullClosure) return event.planned ? "Scheduled closure" : "Road closed";
-  return EVENT_LABEL[event.type];
+  return EVENT_LABEL[event.type] ?? "Incident";
 }
 
 export const URGENT_COLOR = "#C62828";
@@ -184,8 +184,12 @@ export function verdict(areas: Area[], events: RoadEvent[], outlook: Hour[] | nu
   const closures = urgent.filter((e) => e.fullClosure).length;
   const crashes = urgent.length - closures;
 
+  // Off season, or 511 silent: never call the roads good on no evidence.
+  const reporting = areas.some((a) => a.worst !== "No Report");
   let level: Verdict["level"] = "good";
-  let headline = "Highways are in good winter driving condition.";
+  let headline = reporting
+    ? "Highways are in good winter driving condition."
+    : "511 Wisconsin is not reporting winter road conditions right now.";
   if (tna.length) {
     level = "severe";
     headline = `Travel is not advised on parts of ${list(tna)}.`;
@@ -197,7 +201,7 @@ export function verdict(areas: Area[], events: RoadEvent[], outlook: Hour[] | nu
     headline = `Slippery stretches on ${list(partly)}.`;
   } else if (urgent.length) {
     level = "caution";
-    headline = "Roads are in good shape, with trouble spots.";
+    headline = reporting ? "Roads are in good shape, with trouble spots." : "Crashes or closures are reported on area highways.";
   }
 
   const parts: string[] = [];
