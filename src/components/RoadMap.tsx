@@ -390,11 +390,13 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Prop
               // A picked route's stretches are redrawn so they can light up in order from its start.
               key={at === undefined ? segment.id : `${segment.id}:${areaId}`}
               positions={segment.lines}
+              // Leaflet reads a class only when the line is created, so it is a prop of its own:
+              // `pathOptions` is applied afterwards, as a style.
+              className={at === undefined ? undefined : "seg-sweep"}
               pathOptions={{
                 color: CONDITION_COLOR[segment.condition],
                 weight: 5,
                 opacity: previewed(segment) ? 1 : dim(segment),
-                className: at === undefined ? "leaflet-interactive" : "leaflet-interactive seg-sweep",
               }}
               eventHandlers={{
                 add: (e) => {
