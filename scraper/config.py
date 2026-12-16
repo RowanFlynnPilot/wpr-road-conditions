@@ -74,6 +74,9 @@ class Route:
     # In travel order. The straight lines between them are the route's "axis":
     # segments, events and cameras are placed on the strip by projecting onto it.
     stops: tuple[Stop, ...]
+    # A connector: a direct road between two towns that are otherwise joined only by
+    # way of Wausau. It gets no card; the page uses it to build trips from other towns.
+    link: bool = False
 
 
 ROUTES = (
@@ -181,6 +184,64 @@ ROUTES = (
     ),
 )
 
+_TOWN = {s.name: s for r in ROUTES for s in r.stops}
+
+
+def _link(id: str, towns: tuple[str, ...], via: str, legs: tuple[Leg, ...], counties: tuple[str, ...]) -> Route:
+    return Route(id, " to ".join((towns[0], towns[-1])), via, legs, counties, tuple(_TOWN[t] for t in towns), link=True)
+
+
+# Direct roads between route towns, so a trip that does not start in Wausau need not pass
+# through it. All inside the ten-county region; each was checked against the stretch
+# shapes in a real pull (Dec 15, 2026). 511 names a shared roadbed by one highway only,
+# so `via` lists the names 511 uses, which is not always the number on the sign.
+LINKS = (
+    # WIS 13's corridor: US 10 east out of Marshfield, WIS 186 south, WIS 73 east.
+    _link("marshfield-rapids", ("Marshfield", "Wisconsin Rapids"), "US 10 · WIS 186 · WIS 73", (
+        Leg(("WI-13",), (44.60, -90.20, 44.66, -90.10), ("Wood",)),
+        Leg(("US-10",), (44.58, -90.17, 44.65, -90.02), ("Wood",), reach=True),
+        Leg(("WI-186",), (44.42, -90.06, 44.64, -89.93), ("Wood",)),
+        Leg(("WI-73",), (44.38, -89.97, 44.47, -89.85), ("Wood",), reach=True),
+    ), ("Wood",)),
+    _link("marshfield-point", ("Marshfield", "Stevens Point"), "US 10", (
+        Leg(("WI-13",), (44.60, -90.20, 44.66, -90.10), ("Wood",)),
+        Leg(("US-10",), (44.55, -90.17, 44.66, -89.58), ("Wood", "Portage"), reach=True),
+    ), ("Wood", "Portage")),
+    _link("marshfield-abbotsford", ("Marshfield", "Abbotsford"), "WIS 13", (
+        Leg(("WI-13",), (44.66, -90.40, 44.95, -90.15), ("Marathon", "Wood", "Clark")),
+    ), ("Wood", "Marathon", "Clark")),
+    # WIS 153 across the south of Marathon County, Mosinee to Stratford.
+    _link("mosinee-stratford", ("Mosinee", "Stratford"), "WIS 153", (
+        Leg(("WI-153",), (44.74, -90.085, 44.84, -89.70), ("Marathon",), reach=True),
+    ), ("Marathon",)),
+    _link("rapids-point", ("Wisconsin Rapids", "Stevens Point"), "WIS 66", (
+        Leg(("WI-66",), (44.40, -89.85, 44.54, -89.58), ("Wood", "Portage")),
+    ), ("Wood", "Portage")),
+    _link("antigo-wittenberg", ("Antigo", "Aniwa", "Wittenberg"), "US 45", (
+        Leg(("US-45",), (44.80, -89.25, 45.16, -89.10), ("Langlade", "Shawano", "Marathon")),
+    ), ("Langlade", "Shawano", "Marathon")),
+    # US 45 north to Monico, US 8 west.
+    _link("antigo-rhinelander", ("Antigo", "Rhinelander"), "US 45 · US 8", (
+        Leg(("US-45",), (45.13, -89.25, 45.59, -89.08), ("Langlade", "Oneida"), reach=True),
+        Leg(("US-8",), (45.54, -89.45, 45.66, -89.15), ("Oneida",)),
+    ), ("Langlade", "Oneida")),
+    _link("medford-antigo", ("Medford", "Merrill", "Antigo"), "WIS 64", (
+        Leg(("WI-64",), (45.10, -90.36, 45.22, -89.14), ("Taylor", "Lincoln", "Langlade")),
+    ), ("Taylor", "Lincoln", "Langlade")),
+    _link("thorp-medford", ("Thorp", "Medford"), "WIS 73 · WIS 64", (
+        Leg(("WI-73",), (44.94, -90.85, 45.13, -90.75), ("Clark", "Taylor")),
+        Leg(("WI-64",), (45.10, -90.79, 45.16, -90.34), ("Taylor",)),
+    ), ("Clark", "Taylor")),
+    _link("tomahawk-rhinelander", ("Tomahawk", "Rhinelander"), "US 8", (
+        Leg(("US-8",), (45.50, -89.70, 45.66, -89.36), ("Oneida", "Lincoln")),
+    ), ("Lincoln", "Oneida")),
+    _link("rhinelander-minocqua", ("Rhinelander", "Minocqua"), "WIS 47", (
+        Leg(("WI-47",), (45.60, -89.72, 45.90, -89.40), ("Oneida",)),
+    ), ("Oneida",)),
+)
+CARD_ROUTES = ROUTES
+ROUTES = (*ROUTES, *LINKS)
+
 # (id, label, via, counties) for every card on the page, county first.
 AREAS = (
     (HOME_ID, HOME_LABEL, HOME_VIA, (HOME_COUNTY,)),
@@ -194,7 +255,7 @@ NEARBY = frozenset({"marshfield", "rapids", "antigo", "medford", "rhinelander"})
 AREA_GROUP = {
     HOME_ID: "area",
     REGION_ID: "area",
-    **{r.id: "near" if r.id in NEARBY else "far" for r in ROUTES},
+    **{r.id: "link" if r.link else "near" if r.id in NEARBY else "far" for r in ROUTES},
 }
 
 # NWS alerts carry SAME codes ("0" + state FIPS + county FIPS). Matching on these

@@ -13,7 +13,7 @@ import { Signs } from "./components/Signs";
 import { SocialCard } from "./components/SocialCard";
 import { SponsorBanner } from "./components/SponsorBanner";
 import { TripPlanner, type TripView } from "./components/TripPlanner";
-import { HOME_TOWN, originTowns, withOrigin } from "./origin";
+import { HOME_TOWN, originTowns, withOrigin, withoutLinks } from "./origin";
 import { townSlug } from "./trip";
 import { initAnalytics, track } from "./analytics";
 import type { Conditions } from "./types";
@@ -88,6 +88,8 @@ export function App() {
   }, [raw, originWanted]);
   // The data as the page shows it: from Wausau as published, from anywhere else re-cut into trips.
   const data = useMemo(() => raw && withOrigin(raw, origin), [raw, origin]);
+  // As published, from Wausau, for the headline and the social card.
+  const published = useMemo(() => raw && withoutLinks(raw), [raw]);
   const [error, setError] = useState<string | null>(null);
   const [wanted, setWanted] = useState(() => areaFromHash() || remembered());
   // True once a link or the reader has named a route in this visit. Until then a
@@ -162,7 +164,7 @@ export function App() {
       </main>
     );
   }
-  if (!data || !raw || !area || !mine) {
+  if (!data || !raw || !published || !area || !mine) {
     return (
       <main className="app">
         <Flag now={now} />
@@ -172,7 +174,7 @@ export function App() {
   }
 
   // A plain screenshot-ready summary for the newsroom's own social posts: add ?card to the address.
-  if (new URLSearchParams(window.location.search).has("card")) return <SocialCard data={raw} now={now} />;
+  if (new URLSearchParams(window.location.search).has("card")) return <SocialCard data={published} now={now} />;
 
   const select = (id: string, from: "card" | "hub" | "map" | "briefing" = "card") => {
     setWanted(id);
@@ -227,7 +229,7 @@ export function App() {
   return (
     <main className="app">
       <Flag now={now} />
-      <Hero data={data} base={raw} origin={origin} now={now} stale={stale} selected={areaId} onSelect={pick} />
+      <Hero data={data} base={published} origin={origin} now={now} stale={stale} selected={areaId} onSelect={pick} />
       <nav className="jump" aria-label="On this page">
         {[
           ["Routes", ".routes-section"],

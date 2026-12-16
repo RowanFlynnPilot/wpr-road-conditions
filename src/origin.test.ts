@@ -26,7 +26,7 @@ const data = {
     // A town joined to the rest only by a long way round.
     area("rapids", { stops: [WAUSAU, stop("Wisconsin Rapids", 44.38, -89.82, 1)], spans: [], marks: [] }),
   ],
-  segments: [1, 2, 3].map((id) => ({ id, areas: ["region", id === 3 ? "marshfield" : "north"], updated: 100 + id })),
+  segments: [1, 2, 3].map((id) => ({ id, roadway: id === 3 ? "WI-97" : "US-51", areas: ["region", id === 3 ? "marshfield" : "north"], updated: 100 + id })),
   events: [{ id: 9, areas: ["north"], type: "closures", fullClosure: true, planned: false }],
   cameras: [{ id: 7, areas: ["north"] }],
   alerts: [{ id: "a", areas: ["county", "north"] }],
@@ -60,6 +60,7 @@ describe("withOrigin", () => {
     expect(trip.alertCount).toBe(1);
     expect(new Set(trip.strip!.spans.map((s) => s.id)).size).toBe(trip.strip!.spans.length);
     expect(trip.label).toMatch(/ to Minocqua$/);
+    expect(trip.via).toBe("WIS 97 · US 51"); // the highways driven, in order
   });
 
   it("tags stretches, cameras, events, alerts and signs with the trips that use them", () => {
@@ -76,5 +77,20 @@ describe("withOrigin", () => {
   it("reads the starting town back out of a card id", () => {
     expect(originOfId("from:marshfield:green-bay", ["Wausau", "Marshfield"])).toBe("Marshfield");
     expect(originOfId("north", ["Wausau", "Marshfield"])).toBeNull();
+  });
+});
+
+describe("connector routes", () => {
+  const link = { ...area("marshfield-rapids", { stops: [stop("Marshfield", 44.67, -90.17, 0), stop("Wisconsin Rapids", 44.38, -89.82, 1)], spans: [], marks: [] }), group: "link" } as Area;
+  const linked = { ...data, areas: [...data.areas, link] } as Conditions;
+
+  it("have no card from Wausau", () => {
+    expect(withOrigin(linked, "Wausau").areas.map((a) => a.id)).toEqual(["county", "north", "marshfield", "rapids"]);
+  });
+
+  it("make the direct trip possible from another town, and are never a card themselves", () => {
+    const ids = withOrigin(linked, "Marshfield").areas.map((a) => a.id);
+    expect(ids).toContain(tripAreaId("Marshfield", "Wisconsin Rapids"));
+    expect(ids).not.toContain("marshfield-rapids");
   });
 });

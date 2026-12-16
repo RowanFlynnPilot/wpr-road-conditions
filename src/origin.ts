@@ -1,7 +1,7 @@
 // The cards from another town. The published data is centered on Wausau: its routes run
 // out of Wausau. A reader who starts somewhere else gets the same kind of card for each
 // place they can sensibly drive to over those routes, built here from the route data.
-import { CONDITION_ORDER, inEffect } from "./conditions";
+import { CONDITION_ORDER, inEffect, roadLabel } from "./conditions";
 import { MAX_DETOUR, planTrip, townSlug, tripTowns } from "./trip";
 import type { Area, Condition, Conditions } from "./types";
 
@@ -14,9 +14,18 @@ export { MAX_DETOUR };
 /** Every town a reader can start from. */
 export const originTowns = (data: Conditions) => tripTowns(data.areas);
 
-/** Where the cards lead: Wausau and the far end of every route. */
+/** The data without the connector routes, which are for building trips and have no card. */
+export function withoutLinks(data: Conditions): Conditions {
+  return data.areas.some((area) => area.group === "link")
+    ? { ...data, areas: data.areas.filter((area) => area.group !== "link") }
+    : data;
+}
+
+/** Where the cards lead: both ends of every route that has a card of its own (so Wausau, Stevens Point and each far end). */
 function destinations(areas: Area[]): string[] {
-  const ends = areas.flatMap((area) => (area.strip ? [area.strip.stops.at(-1)!.name] : []));
+  const ends = areas.flatMap((area) =>
+    area.strip && area.group !== "link" ? [area.strip.stops[0]!.name, area.strip.stops.at(-1)!.name] : [],
+  );
   return [...new Set([HOME_TOWN, ...ends])];
 }
 
@@ -41,10 +50,11 @@ export function originOfId(id: string, towns: string[]): string | null {
  * trip is tagged with that trip's id, so the rest of the page treats it as any other area.
  */
 export function withOrigin(data: Conditions, origin: string): Conditions {
-  if (origin === HOME_TOWN || !originTowns(data).includes(origin)) return data;
+  if (origin === HOME_TOWN || !originTowns(data).includes(origin)) return withoutLinks(data);
   const routes = data.areas.filter((area) => area.strip);
   const stopOf = new Map(routes.flatMap((area) => area.strip!.stops.map((stop) => [stop.name, stop] as const)));
   const updatedOf = new Map(data.segments.map((segment) => [segment.id, segment.updated]));
+  const roadOf = new Map(data.segments.map((segment) => [segment.id, segment.roadway]));
   const nowMs = data.generatedAt * 1000;
   const tags = { segments: new Map<number, string[]>(), events: new Map<number, string[]>(), cameras: new Map<number, string[]>() };
   const tag = (map: Map<number, string[]>, key: number, id: string) => map.set(key, [...(map.get(key) ?? []), id]);
@@ -83,7 +93,14 @@ export function withOrigin(data: Conditions, origin: string): Conditions {
         stops.push({ ...stopOf.get(leg.to)!, at: driven / trip.miles });
         viaRoutes.set(id, (viaRoutes.get(id) ?? new Set()).add(leg.area.id));
       }
-      const highways = [...new Set(trip.legs.flatMap((leg) => leg.area.via.split(" · ")))];
+      // The highways actually driven, in order, from the stretches on the trip (ignoring a short crossing).
+      const driven_ = spans
+        .filter((span) => (span.to - span.from) * trip.miles >= 2)
+        .map((span) => roadLabel((roadOf.get(span.id) ?? "").split(",")[0]!.trim()))
+        .filter(Boolean);
+      const highways = driven_.length
+        ? [...new Set(driven_)]
+        : [...new Set(trip.legs.flatMap((leg) => leg.area.via.split(" · ")))];
       const full = trip.events.filter((event) => event.fullClosure);
       const updated = spans.map((span) => updatedOf.get(span.id) ?? 0);
       return {

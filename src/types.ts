@@ -10,7 +10,8 @@ export type LatLon = [number, number];
 export interface Area {
   id: string;
   /** Which row of cards it sits in: the whole-area views, day trips, long corridors. */
-  group: "area" | "near" | "far";
+  /** "link" is a connector between two towns: no card, used only to build trips from other towns. */
+  group: "area" | "near" | "far" | "link";
   label: string;
   via: string;
   worst: Condition;

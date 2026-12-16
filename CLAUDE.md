@@ -228,6 +228,15 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   meet at Wausau, so Marshfield to Wisconsin Rapids would be shown by way of Wausau. Routing over
   511's own stretch shapes was tried and rejected: they do not join into a network (gaps at
   junctions; joining by nearness invents turns), so it gave 56 miles for Wausau to Antigo.
+- Connectors (`config.LINKS`, area group `link`): eleven direct roads between route towns
+  (Marshfield to Wisconsin Rapids, Antigo to Rhinelander on US 45 and US 8, WIS 64 Medford to Antigo,
+  and so on), all inside the ten counties. They are routes like any other in the JSON (strip,
+  tagged stretches) but get no card and stay out of the headline, tally and hero map
+  (`origin.withoutLinks`); only `planTrip` uses them. Their legs were checked against the stretch
+  shapes of the Dec 15, 2026 pull, not against a keyed build: check the first run's strips.
+  Not covered: Appleton to Green Bay (I-41) and Stevens Point or Waupaca to Green Bay, whose
+  highways are outside the counties 511 data is kept for.
+- A trip card's `via` is read from the stretches driven, in order, so it uses 511's highway names.
 - Cards show a `RouteThumb`: the trip's real highway shapes in condition colors, ring at the start,
   dot at the end. It draws whole stretches, so a stretch that runs past a town overshoots a little.
 

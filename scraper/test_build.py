@@ -17,6 +17,13 @@ def area(data, area_id):
     return next(a for a in data["areas"] if a["id"] == area_id)
 
 
+def cards(areas):
+    """An item's areas without the connector routes, which have no card."""
+    from .config import LINKS
+    links = {route.id for route in LINKS}
+    return [a for a in areas if a not in links]
+
+
 def test_polyline_round_trip():
     points = [(44.95914, -89.63012), (44.5, -89.5), (43.07295, -89.38669)]
     assert polyline.decode(polyline.encode(points)) == points
@@ -138,7 +145,7 @@ def test_out_of_coverage_segments_are_dropped(data):
 def test_region_takes_every_highway_in_its_counties(data):
     by_id = {s["id"]: s for s in data["segments"]}
     assert by_id[23]["areas"] == ["region"]  # WIS 54 in Wood County is on no route
-    assert by_id[24]["areas"] == ["region"]
+    assert cards(by_id[24]["areas"]) == ["region"]
     assert by_id[15]["areas"] == ["county", "region"]  # WIS 97 north of WIS 29: Marathon, on no route
     assert by_id[23]["county"] == "Wood"
 
@@ -149,9 +156,9 @@ def test_route_legs_follow_one_highway_then_another(data):
     assert "marshfield" in by_id[6]["areas"] and "marshfield" in by_id[14]["areas"]
     assert "marshfield" not in by_id[15]["areas"]
     assert by_id[16]["areas"] == ["region", "rapids"] and by_id[17]["areas"] == ["region", "rapids"]
-    assert by_id[12]["areas"] == ["county", "region", "antigo"] and by_id[18]["areas"] == ["region", "antigo"]
+    assert by_id[12]["areas"] == ["county", "region", "antigo"] and cards(by_id[18]["areas"]) == ["region", "antigo"]
     assert by_id[19]["areas"] == ["region", "medford"] and by_id[20]["areas"] == ["region", "medford"]
-    assert by_id[21]["areas"] == ["region", "rhinelander"] and by_id[22]["areas"] == ["region", "rhinelander"]
+    assert cards(by_id[21]["areas"]) == ["region", "rhinelander"] and cards(by_id[22]["areas"]) == ["region", "rhinelander"]
 
 
 def test_leg_counties_keep_out_the_same_highway_elsewhere():
@@ -162,7 +169,7 @@ def test_leg_counties_keep_out_the_same_highway_elsewhere():
 
 
 def test_worst_condition_per_area(data):
-    assert {a["id"]: a["worst"] for a in data["areas"]} == {
+    assert {a["id"]: a["worst"] for a in data["areas"] if a["group"] != "link"} == {
         "county": "Completely Covered",
         "region": "Travel Not Advised",
         "south": "Partially Covered",
@@ -377,7 +384,7 @@ def test_stations_keep_only_fresh_ones_near_coverage(full):
     assert by_id["WI117"]["areas"] == [
         "county", "region", "south", "north", "west", "east", "marshfield", "rapids", "antigo", "medford", "rhinelander",
     ]
-    assert by_id["WI058"]["areas"] == ["region", "north"]
+    assert cards(by_id["WI058"]["areas"]) == ["region", "north"]
     assert by_id["WI117"]["name"] == "I-39 @ CTH N Wausau" and by_id["WI117"]["temp"] == 26
 
 
@@ -490,3 +497,18 @@ def test_every_route_town_has_an_hourly_forecast_for_the_picker_and_planner():
     assert set(data["outlooks"]) <= towns and len(data["outlooks"]) >= 4
     without = build(sample.WINTER, sample.EVENTS, sample.CAMERAS, sample.NWS, now=NOW)
     assert without["outlooks"] == {} and without["outlook"] is None
+
+
+def test_connectors_join_route_towns_and_have_no_card(data):
+    from .config import CARD_ROUTES, LINKS, REGION_COUNTIES
+    towns = {stop.name for route in CARD_ROUTES for stop in route.stops}
+    for link in LINKS:
+        assert {stop.name for stop in link.stops} <= towns, link.id
+        assert set(link.counties) <= set(REGION_COUNTIES), link.id  # no highway the region does not already carry
+        assert all(leg.counties for leg in link.legs), link.id
+    by_id = {a["id"]: a for a in data["areas"]}
+    assert all(by_id[link.id]["group"] == "link" and by_id[link.id]["strip"] for link in LINKS)
+    assert [a["id"] for a in data["areas"] if a["group"] != "link"][:2] == ["county", "region"]
+    # US 45 south of Antigo is on the Wausau-Antigo card and on the Antigo-Wittenberg connector.
+    segment = next(s for s in data["segments"] if s["id"] == 18)
+    assert "antigo" in segment["areas"] and "antigo-wittenberg" in segment["areas"]
