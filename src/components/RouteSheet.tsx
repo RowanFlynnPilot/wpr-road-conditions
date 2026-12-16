@@ -2,6 +2,7 @@ import {
   CONDITION_COLOR,
   CONDITION_ORDER,
   CONDITION_TEXT,
+  REGION_ID,
   WX_LABEL,
   ago,
   roadLabel,
@@ -69,6 +70,36 @@ function Highways({ segments }: { segments: Segment[] }) {
   );
 }
 
+/** For the region: one chip per county, worst report first, with how many stretches are not normal. */
+function Counties({ segments }: { segments: Segment[] }) {
+  const byCounty = new Map<string, Segment[]>();
+  for (const segment of segments) byCounty.set(segment.county, [...(byCounty.get(segment.county) ?? []), segment]);
+  const rows = [...byCounty].map(([county, mine]) => {
+    const worst = mine.reduce<Segment["condition"]>(
+      (seen, s) => (CONDITION_ORDER.indexOf(s.condition) < CONDITION_ORDER.indexOf(seen) ? s.condition : seen),
+      "No Report",
+    );
+    const flagged = mine.filter((s) => s.condition !== "Normal" && s.condition !== "No Report").length;
+    return { county, worst, flagged, total: mine.length };
+  });
+  rows.sort(
+    (a, b) => CONDITION_ORDER.indexOf(a.worst) - CONDITION_ORDER.indexOf(b.worst) || a.county.localeCompare(b.county),
+  );
+  return (
+    <ul className="highways" aria-label="Worst reported condition in each county">
+      {rows.map((row) => (
+        <li key={row.county} className={row.flagged ? "highway highway--flag" : "highway"}>
+          <span className="swatch" style={{ background: CONDITION_COLOR[row.worst] }} />
+          <span className="highway__name">{row.county}</span>
+          <span className="highway__cond">
+            {row.flagged ? `${row.worst} · ${row.flagged} of ${row.total} stretches` : row.worst}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Towns({ area, now, daylight }: { area: Area; now: number; daylight: boolean }) {
   const stops = area.strip?.stops.filter((s) => s.forecast) ?? [];
   if (stops.length === 0) return null;
@@ -107,10 +138,11 @@ function Towns({ area, now, daylight }: { area: Area; now: number; daylight: boo
 
 function Stretches({ area, segments, now }: { area: Area; segments: Segment[]; now: number }) {
   const order = new Map(area.strip?.spans.map((span) => [span.id, span.from]));
+  const byCounty = area.id === REGION_ID;
   const rows = [...segments].sort((a, b) =>
     order.size
       ? (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)
-      : a.roadway.localeCompare(b.roadway, "en", { numeric: true }) || a.location.localeCompare(b.location),
+      : (byCounty ? a.county.localeCompare(b.county) : 0) || a.roadway.localeCompare(b.roadway, "en", { numeric: true }) || a.location.localeCompare(b.location),
   );
   const troubled = rows.some((s) => s.condition !== "Normal");
   return (
@@ -122,6 +154,7 @@ function Stretches({ area, segments, now }: { area: Area; segments: Segment[]; n
         <table>
           <thead>
             <tr>
+              {byCounty && <th scope="col">County</th>}
               <th scope="col">Highway</th>
               <th scope="col">Stretch</th>
               <th scope="col">Condition</th>
@@ -132,6 +165,7 @@ function Stretches({ area, segments, now }: { area: Area; segments: Segment[]; n
           <tbody>
             {rows.map((segment) => (
               <tr key={segment.id}>
+                {byCounty && <td>{segment.county}</td>}
                 <td className="mono">{roadLabel(segment.roadway)}</td>
                 <td>{place(segment)}</td>
                 <td>
@@ -169,7 +203,7 @@ export function RouteSheet({ area, segments, events, cameras, now, daylight, onC
       </header>
       {area.strip && <RouteStrip strip={area.strip} events={events} cameras={cameras} onCamera={onCamera} />}
       <Breakdown area={area} />
-      {!area.strip && <Highways segments={segments} />}
+      {!area.strip && (area.id === REGION_ID ? <Counties segments={segments} /> : <Highways segments={segments} />)}
       <Towns area={area} now={now} daylight={daylight} />
       <Stretches area={area} segments={segments} now={now} />
     </section>

@@ -1,4 +1,4 @@
-import { CONDITION_COLOR, CONDITION_ORDER, CONDITION_TEXT, snowAhead, snowShort } from "../conditions";
+import { CONDITION_COLOR, CONDITION_ORDER, CONDITION_TEXT, REGION_ID, snowAhead, snowShort } from "../conditions";
 import type { Area, Hour } from "../types";
 import { SnowflakeIcon } from "./icons";
 import { MiniStrip } from "./Strip";
@@ -40,6 +40,8 @@ function MilesBar({ area }: { area: Area }) {
 }
 
 function Snow({ area, outlook }: { area: Area; outlook: Hour[] | null }) {
+  // Ten counties do not share one forecast.
+  if (area.id === REGION_ID) return <span className="route__snow">Every state and U.S. highway</span>;
   const ahead =
     snowAhead(area) ??
     (outlook ? { inches: outlook.slice(0, 24).reduce((sum, h) => sum + h.snow, 0), town: "Wausau" } : null);

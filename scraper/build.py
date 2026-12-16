@@ -24,6 +24,9 @@ from .config import (
     HOME_ID,
     NO_REPORT,
     OUTLOOK_HOURS,
+    REGION_BBOX,
+    REGION_COUNTIES,
+    REGION_ID,
     ROUTES,
     RWIS_MAX_AGE_SECONDS,
     RWIS_MAX_MILES_OFF_ROUTE,
@@ -32,6 +35,7 @@ from .config import (
     STOPS,
     WAUSAU,
     WINTER_ALERTS,
+    Leg,
     Route,
 )
 
@@ -41,11 +45,23 @@ def _in_bbox(lat: float, lon: float, bbox: tuple[float, float, float, float]) ->
     return south <= lat <= north and west <= lon <= east
 
 
+def _on_leg(leg: Leg, names: frozenset[str], lat: float, lon: float, county: str | None) -> bool:
+    if not names.intersection(leg.roadways) or not _in_bbox(lat, lon, leg.bbox):
+        return False
+    # Cameras and some events come without a county; the box alone decides those.
+    return not leg.counties or not county or county in leg.counties
+
+
+def _in_region(lat: float, lon: float, county: str | None) -> bool:
+    return county in REGION_COUNTIES if county else _in_bbox(lat, lon, REGION_BBOX)
+
+
 def _area_ids(roadway: str, lat: float, lon: float, county: str | None) -> list[str]:
     home = [HOME_ID] if county == HOME_COUNTY else []
+    region = [REGION_ID] if _in_region(lat, lon, county) else []
     names = roads.tokens(roadway)
-    return home + [
-        r.id for r in ROUTES if names.intersection(r.roadways) and _in_bbox(lat, lon, r.bbox)
+    return home + region + [
+        r.id for r in ROUTES if any(_on_leg(leg, names, lat, lon, county) for leg in r.legs)
     ]
 
 
@@ -74,6 +90,7 @@ def build_segments(raw: list[dict]) -> list[dict]:
         segments.append({
             "id": item["Id"],
             "roadway": item["RoadwayName"],
+            "county": item["AreaName"],
             "location": item["LocationDescription"],
             "condition": condition,
             "surface": item["RoadSurface"],
@@ -258,6 +275,8 @@ def build_stations(raw: dict, now: int) -> list[dict]:
             continue
         point = (item["lat"], item["lon"])
         areas = [HOME_ID] if item["county"] == HOME_COUNTY else []
+        if _in_region(point[0], point[1], item["county"]):
+            areas.append(REGION_ID)
         for route in ROUTES:
             path = [(stop.lat, stop.lon) for stop in route.stops]
             if geo.locate(point, path)[1] <= RWIS_MAX_MILES_OFF_ROUTE:

@@ -17,7 +17,7 @@
   if (window.wprRoadsEmbed) return;
   window.wprRoadsEmbed = 1;
   var origin = new URL(document.currentScript.src).origin;
-  var ROUTES = /^#(county|south|north|west|east|fox-valley)$/;
+  var ROUTES = /^#(county|region|south|north|west|east|marshfield|rapids|antigo|medford|rhinelander|fox-valley)$/;
 
   function frames() {
     var all = document.getElementsByTagName("iframe");

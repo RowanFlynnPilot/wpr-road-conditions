@@ -119,8 +119,14 @@ export const WX_LABEL: Record<Wx, string> = {
 
 // --- The headline -----------------------------------------------------------
 
-const list = (items: string[]) =>
-  items.length < 3 ? items.join(" and ") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+// Ten routes can share one storm: name three, count the rest.
+const list = (items: string[]) => {
+  if (items.length > 4) return `${items.slice(0, 3).join(", ")} and ${items.length - 3} other routes`;
+  return items.length < 3 ? items.join(" and ") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+};
+
+/** The ten-county view: every highway, no line of travel, and no card-level forecast. */
+export const REGION_ID = "region";
 
 const ROUTE_NAME: Record<string, string> = {
   county: "Marathon County",
@@ -128,6 +134,11 @@ const ROUTE_NAME: Record<string, string> = {
   north: "US 51 north",
   west: "WIS 29 west",
   east: "WIS 29 east",
+  marshfield: "WIS 97 to Marshfield",
+  rapids: "WIS 34 to Wisconsin Rapids",
+  antigo: "WIS 52 to Antigo",
+  medford: "WIS 13 to Medford",
+  rhinelander: "WIS 17 to Rhinelander",
   "fox-valley": "US 10",
 };
 export const routeName = (id: string) => ROUTE_NAME[id] ?? id;
@@ -140,7 +151,15 @@ export interface Verdict {
 
 /** One sentence that answers the page's question, from the worst thing on it. */
 export function verdict(areas: Area[], events: RoadEvent[], outlook: Hour[] | null, nowMs: number): Verdict {
-  const withWorst = (c: Condition) => areas.filter((a) => a.worst === c).map((a) => routeName(a.id));
+  // The region repeats what the county and the routes already say; it is named only
+  // when the trouble is somewhere none of them go.
+  const named = areas.filter((a) => a.id !== REGION_ID);
+  const withWorst = (c: Condition) => {
+    const names = named.filter((a) => a.worst === c).map((a) => routeName(a.id));
+    const region = areas.find((a) => a.id === REGION_ID);
+    const elsewhere = region?.worst === c && !named.some((a) => CONDITION_ORDER.indexOf(a.worst) <= CONDITION_ORDER.indexOf(c) && a.worst !== "No Report" && a.worst !== "Normal");
+    return names.length === 0 && elsewhere ? ["highways in neighboring counties"] : names;
+  };
   const tna = withWorst("Travel Not Advised");
   const covered = withWorst("Completely Covered");
   const partly = withWorst("Partially Covered");

@@ -1,7 +1,7 @@
 # Road Conditions — Wausau Pilot & Review
 
 Live winter road conditions, crashes and closures, traffic cameras and winter weather alerts for
-Marathon County and the main routes out of Wausau. Also: an hour-by-hour snow, wind and
+Marathon County, every reported highway in the ten surrounding counties, and ten routes out of Wausau. Also: an hour-by-hour snow, wind and
 temperature forecast for Wausau and each town along the routes, roadside sensor temperatures, highway
 message boards and a radar layer. Data from 511 Wisconsin (WisDOT), the National Weather Service and the
 Iowa Environmental Mesonet, refreshed every 10 minutes.

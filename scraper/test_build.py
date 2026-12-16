@@ -34,18 +34,50 @@ def test_miles_wausau_to_madison_is_plausible():
 def test_out_of_coverage_segments_are_dropped(data):
     by_id = {s["id"]: s for s in data["segments"]}
     assert 13 not in by_id
-    assert by_id[12]["areas"] == ["county"]  # Marathon County, on no route
-    assert by_id[1]["areas"] == ["county", "south"]
-    assert by_id[2]["areas"] == ["south"]
+    assert by_id[1]["areas"] == ["county", "region", "south", "rapids"]
+    assert by_id[2]["areas"] == ["region", "south"]
+    assert by_id[3]["areas"] == ["south"]  # Waushara County: on a route, outside the region
+
+
+def test_region_takes_every_highway_in_its_counties(data):
+    by_id = {s["id"]: s for s in data["segments"]}
+    assert by_id[23]["areas"] == ["region"]  # WIS 54 in Wood County is on no route
+    assert by_id[24]["areas"] == ["region"]
+    assert by_id[15]["areas"] == ["county", "region"]  # WIS 97 north of WIS 29: Marathon, on no route
+    assert by_id[23]["county"] == "Wood"
+
+
+def test_route_legs_follow_one_highway_then_another(data):
+    by_id = {s["id"]: s for s in data["segments"]}
+    # Marshfield: WIS 29 out of Wausau, then WIS 97 south. Not WIS 97 north to Athens.
+    assert "marshfield" in by_id[6]["areas"] and "marshfield" in by_id[14]["areas"]
+    assert "marshfield" not in by_id[15]["areas"]
+    assert by_id[16]["areas"] == ["region", "rapids"] and by_id[17]["areas"] == ["region", "rapids"]
+    assert by_id[12]["areas"] == ["county", "region", "antigo"] and by_id[18]["areas"] == ["region", "antigo"]
+    assert by_id[19]["areas"] == ["region", "medford"] and by_id[20]["areas"] == ["region", "medford"]
+    assert by_id[21]["areas"] == ["region", "rhinelander"] and by_id[22]["areas"] == ["region", "rhinelander"]
+
+
+def test_leg_counties_keep_out_the_same_highway_elsewhere():
+    winter = [*sample.WINTER, sample._segment(
+        99, "WI-13", "Marathon", "Normal", "Wet", (44.95, -90.31), (45.05, -90.31), "invented")]
+    built = build(winter, sample.EVENTS, sample.CAMERAS, sample.NWS, now=sample.NOW)
+    assert next(s for s in built["segments"] if s["id"] == 99)["areas"] == ["county", "region"]
 
 
 def test_worst_condition_per_area(data):
     assert {a["id"]: a["worst"] for a in data["areas"]} == {
         "county": "Completely Covered",
+        "region": "Travel Not Advised",
         "south": "Partially Covered",
         "north": "Travel Not Advised",
         "west": "Partially Covered",
         "east": "Normal",  # "No Report" miles never count as worst
+        "marshfield": "Partially Covered",
+        "rapids": "Partially Covered",
+        "antigo": "Completely Covered",
+        "medford": "Partially Covered",
+        "rhinelander": "Travel Not Advised",
         "fox-valley": "Normal",
     }
 
@@ -107,7 +139,7 @@ def test_road_tokens(name, expected):
 
 
 def test_camera_on_combined_roadway_matches_route(data):
-    assert data["cameras"][0]["areas"] == ["county", "south"]
+    assert data["cameras"][0]["areas"] == ["county", "region", "south", "rapids"]
 
 
 def test_unknown_event_type_raises():
@@ -211,8 +243,10 @@ def test_observation_without_temperature_is_dropped():
 def test_stations_keep_only_fresh_ones_near_coverage(full):
     by_id = {s["id"]: s for s in full["stations"]}
     assert set(by_id) == {"WI117", "WI058"}  # Theresa is far away, Lake DuBay is a day old
-    assert by_id["WI117"]["areas"] == ["county", "south", "north", "west", "east"]
-    assert by_id["WI058"]["areas"] == ["north"]
+    assert by_id["WI117"]["areas"] == [
+        "county", "region", "south", "north", "west", "east", "marshfield", "rapids", "antigo", "medford", "rhinelander",
+    ]
+    assert by_id["WI058"]["areas"] == ["region", "north"]
     assert by_id["WI117"]["name"] == "I-39 @ CTH N Wausau" and by_id["WI117"]["temp"] == 26
 
 
@@ -221,7 +255,7 @@ def test_signs_drop_blank_and_filler_and_split_lines(full):
     assert set(by_id) == {"NC--101", "NC--102"}
     assert by_id["NC--101"]["pages"] == [["WINTER STORM WARNING", "REDUCE SPEED", "ALLOW EXTRA TIME"]]
     assert by_id["NC--102"]["pages"] == [["CRASH AHEAD", "RIGHT LANE BLOCKED"]]
-    assert by_id["NC--102"]["areas"] == ["county", "north"]
+    assert by_id["NC--102"]["areas"] == ["county", "region", "north", "rhinelander"]
 
 
 def test_impact_lists_only_days_with_impact(full):

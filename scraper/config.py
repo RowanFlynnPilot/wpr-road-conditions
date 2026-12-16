@@ -1,11 +1,18 @@
-"""Coverage: Marathon County plus the travel corridors out of Wausau.
+"""Coverage: Marathon County, the ten-county region around it, and the routes out of Wausau.
 
-A route claims a segment, event or camera when its roadway name contains one
-of the route's `roadways` tokens (see roads.py) AND it sits inside `bbox`
-(south, west, north, east). `counties` decides which NWS alerts attach.
+A route is one or more legs. A leg claims a segment, event or camera when its
+roadway name contains one of the leg's `roadways` tokens (see roads.py), it sits
+inside `bbox` (south, west, north, east), and, where the leg names `counties`
+and the item has a county, the county is one of them. A route's own `counties`
+decide which NWS alerts attach.
 
-Road names and boxes were checked against a real 511WI pull on Dec 15, 2026.
-The build raises if an area matches zero segments.
+The region claims everything in `REGION_COUNTIES`, whatever the highway.
+
+Road names and boxes of the five long corridors were checked against a real
+511WI pull on Dec 15, 2026. The five shorter routes added later were planned
+from 511WI's public segment list (county, highway and description of every
+stretch) plus the Marathon County geometry; outside Marathon their boxes rest on
+the map, not on a pull. The build raises if an area matches zero segments.
 """
 from dataclasses import dataclass
 
@@ -32,14 +39,32 @@ HOME_ID = "county"
 HOME_LABEL = "Marathon County"
 HOME_VIA = "All highways"
 
+# Marathon and the counties around it (Oneida is not adjacent, but it is where
+# US 51 and WIS 17 take Wausau traffic). Every reported highway in these.
+REGION_ID = "region"
+REGION_LABEL = "Central Wisconsin"
+REGION_VIA = "10 counties"
+REGION_COUNTIES = (
+    "Marathon", "Lincoln", "Langlade", "Shawano", "Waupaca", "Portage", "Wood", "Clark", "Taylor", "Oneida",
+)
+# For cameras and events that come without a county.
+REGION_BBOX = (44.24, -90.93, 45.90, -88.60)
+
+
+@dataclass(frozen=True)
+class Leg:
+    roadways: tuple[str, ...]
+    bbox: tuple[float, float, float, float]
+    # Empty means any county.
+    counties: tuple[str, ...] = ()
+
 
 @dataclass(frozen=True)
 class Route:
     id: str
     label: str
     via: str
-    roadways: tuple[str, ...]
-    bbox: tuple[float, float, float, float]
+    legs: tuple[Leg, ...]
     counties: tuple[str, ...]
     # In travel order. The straight lines between them are the route's "axis":
     # segments, events and cameras are placed on the strip by projecting onto it.
@@ -52,8 +77,7 @@ ROUTES = (
         label="South to Stevens Point and Madison",
         via="I-39",
         # I-39 only: south of Portage, "US-51" is the separate two-lane highway.
-        roadways=("I-39",),
-        bbox=(43.05, -89.80, 44.95, -89.20),
+        legs=(Leg(("I-39",), (43.05, -89.80, 44.95, -89.20)),),
         counties=("Marathon", "Portage", "Waushara", "Marquette", "Columbia", "Dane"),
         stops=(WAUSAU, STEVENS_POINT, Stop("Portage", 43.5391, -89.4626, "MKX/35,86"), Stop("Madison", 43.0731, -89.4012, "MKX/38,64")),
     ),
@@ -62,8 +86,7 @@ ROUTES = (
         label="North to Merrill and Minocqua",
         via="US 51",
         # Starts at the WIS 29 interchange, where I-39 ends and the road is US 51 alone.
-        roadways=("US-51",),
-        bbox=(44.92, -89.95, 45.90, -89.40),
+        legs=(Leg(("US-51",), (44.92, -89.95, 45.90, -89.40)),),
         counties=("Marathon", "Lincoln", "Oneida"),
         stops=(WAUSAU, Stop("Merrill", 45.1805, -89.6835, "GRB/23,61"), Stop("Tomahawk", 45.4711, -89.7299, "GRB/20,74"), Stop("Minocqua", 45.8713, -89.7110, "GRB/20,93")),
     ),
@@ -71,8 +94,7 @@ ROUTES = (
         id="west",
         label="West to Eau Claire and the Twin Cities",
         via="WIS 29",
-        roadways=("WI-29",),
-        bbox=(44.70, -91.50, 45.05, -89.66),
+        legs=(Leg(("WI-29",), (44.70, -91.50, 45.05, -89.66)),),
         counties=("Marathon", "Clark", "Chippewa"),
         stops=(WAUSAU, Stop("Abbotsford", 44.9463, -90.3162, "GRB/2,49"), Stop("Thorp", 44.9611, -90.7999, "ARX/77,116"), Stop("Chippewa Falls", 44.9369, -91.3929, "MPX/170,71")),
     ),
@@ -80,17 +102,75 @@ ROUTES = (
         id="east",
         label="East to Green Bay",
         via="WIS 29",
-        roadways=("WI-29",),
-        bbox=(44.50, -89.66, 45.00, -88.00),
+        legs=(Leg(("WI-29",), (44.50, -89.66, 45.00, -88.00)),),
         counties=("Marathon", "Shawano", "Brown"),
         stops=(WAUSAU, Stop("Wittenberg", 44.8272, -89.1696, "GRB/40,45"), Stop("Shawano", 44.7822, -88.6090, "GRB/59,44"), Stop("Green Bay", 44.5192, -88.0198, "GRB/79,32")),
+    ),
+    Route(
+        id="marshfield",
+        label="Southwest to Marshfield",
+        via="WIS 29 · WIS 97",
+        legs=(
+            # WIS 29 from Wausau as far as the County M stretch; WIS 97 turns south just past it.
+            Leg(("WI-29",), (44.85, -90.03, 45.00, -89.66), ("Marathon",)),
+            # WIS 97 south of WIS 29 only; north of it the road goes to Athens.
+            Leg(("WI-97",), (44.60, -90.25, 44.95, -90.00), ("Marathon", "Wood")),
+        ),
+        counties=("Marathon", "Wood"),
+        stops=(WAUSAU, Stop("Stratford", 44.8011, -90.0793, "GRB/10,42"), Stop("Marshfield", 44.6689, -90.1718, "GRB/7,36")),
+    ),
+    Route(
+        id="rapids",
+        label="South to Wisconsin Rapids",
+        via="I-39 · WIS 34",
+        legs=(
+            Leg(("I-39",), (44.68, -89.75, 44.95, -89.60), ("Marathon",)),
+            Leg(("WI-34",), (44.35, -89.90, 44.75, -89.60), ("Marathon", "Portage", "Wood")),
+        ),
+        counties=("Marathon", "Portage", "Wood"),
+        stops=(WAUSAU, Stop("Mosinee", 44.7930, -89.7032, "GRB/23,43"), Stop("Wisconsin Rapids", 44.3836, -89.8173, "GRB/20,23")),
+    ),
+    Route(
+        id="antigo",
+        label="Northeast to Antigo",
+        via="WIS 52 · US 45",
+        legs=(
+            Leg(("WI-52",), (44.95, -89.62, 45.10, -89.15), ("Marathon", "Shawano")),
+            Leg(("US-45",), (44.98, -89.25, 45.16, -89.10), ("Shawano", "Langlade")),
+        ),
+        counties=("Marathon", "Shawano", "Langlade"),
+        stops=(WAUSAU, Stop("Aniwa", 45.0105, -89.2073, "GRB/39,53"), Stop("Antigo", 45.1402, -89.1523, "GRB/40,59")),
+    ),
+    Route(
+        id="medford",
+        label="Northwest to Medford",
+        via="WIS 29 · WIS 13",
+        legs=(
+            Leg(("WI-29",), (44.90, -90.33, 45.00, -89.66), ("Marathon",)),
+            # WIS 13 north of WIS 29, as far as Medford.
+            Leg(("WI-13",), (44.93, -90.45, 45.15, -90.25), ("Clark", "Taylor")),
+        ),
+        counties=("Marathon", "Clark", "Taylor"),
+        stops=(WAUSAU, Stop("Abbotsford", 44.9463, -90.3162, "GRB/2,49"), Stop("Medford", 45.1386, -90.3401, "ARX/92,125")),
+    ),
+    Route(
+        id="rhinelander",
+        label="North to Rhinelander",
+        via="US 51 · WIS 17",
+        legs=(
+            Leg(("US-51",), (44.92, -89.75, 45.20, -89.55), ("Marathon", "Lincoln")),
+            Leg(("WI-64",), (45.10, -89.68, 45.30, -89.20), ("Lincoln",)),
+            # WIS 17 as far as Rhinelander, not on to Eagle River.
+            Leg(("WI-17",), (45.15, -89.60, 45.66, -89.25), ("Lincoln", "Langlade", "Oneida")),
+        ),
+        counties=("Marathon", "Lincoln", "Langlade", "Oneida"),
+        stops=(WAUSAU, Stop("Merrill", 45.1805, -89.6835, "GRB/23,61"), Stop("Rhinelander", 45.6366, -89.4121, "GRB/31,82")),
     ),
     Route(
         id="fox-valley",
         label="Stevens Point to Appleton",
         via="US 10",
-        roadways=("US-10",),
-        bbox=(44.20, -89.60, 44.60, -88.40),
+        legs=(Leg(("US-10",), (44.20, -89.60, 44.60, -88.40)),),
         counties=("Portage", "Waupaca", "Outagamie", "Winnebago"),
         stops=(STEVENS_POINT, Stop("Waupaca", 44.3580, -89.0859, "GRB/44,23"), Stop("Appleton", 44.2619, -88.4154, "GRB/66,20")),
     ),
@@ -99,6 +179,7 @@ ROUTES = (
 # (id, label, via, counties) for every card on the page, county first.
 AREAS = (
     (HOME_ID, HOME_LABEL, HOME_VIA, (HOME_COUNTY,)),
+    (REGION_ID, REGION_LABEL, REGION_VIA, REGION_COUNTIES),
     *((r.id, r.label, r.via, r.counties) for r in ROUTES),
 )
 
@@ -110,6 +191,7 @@ COUNTY_SAME = {
     "Clark": "055019",
     "Columbia": "055021",
     "Dane": "055025",
+    "Langlade": "055067",
     "Lincoln": "055069",
     "Marathon": "055073",
     "Marquette": "055077",
@@ -117,9 +199,11 @@ COUNTY_SAME = {
     "Outagamie": "055087",
     "Portage": "055097",
     "Shawano": "055115",
+    "Taylor": "055119",
     "Waupaca": "055135",
     "Waushara": "055137",
     "Winnebago": "055139",
+    "Wood": "055141",
 }
 
 # Worst last. "No Report" is tracked but never counts as the worst condition.

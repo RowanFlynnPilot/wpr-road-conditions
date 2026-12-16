@@ -14,7 +14,13 @@ const SPOKES: Record<string, { from: XY; to: XY; label: XY; anchor: "start" | "m
   north: { from: WAUSAU, to: [140, 22], label: [140, 12], anchor: "middle" },
   south: { from: WAUSAU, to: SOUTH_END, label: [140, 239], anchor: "middle" },
   west: { from: WAUSAU, to: [14, 112], label: [8, 98], anchor: "start" },
-  east: { from: WAUSAU, to: [264, 138], label: [272, 115], anchor: "end" },
+  east: { from: WAUSAU, to: [264, 138], label: [272, 153], anchor: "end" },
+  // The shorter trips: spokes about half as long, on their compass bearings.
+  rhinelander: { from: WAUSAU, to: [180, 42], label: [186, 36], anchor: "start" },
+  antigo: { from: WAUSAU, to: [208, 82], label: [215, 80], anchor: "start" },
+  medford: { from: WAUSAU, to: [86, 60], label: [80, 54], anchor: "end" },
+  marshfield: { from: WAUSAU, to: [82, 158], label: [72, 164], anchor: "end" },
+  rapids: { from: WAUSAU, to: [108, 184], label: [102, 199], anchor: "end" },
   "fox-valley": { from: lerp(WAUSAU, SOUTH_END, 0.231), to: [256, 186], label: [272, 204], anchor: "end" },
 };
 
@@ -73,7 +79,7 @@ export function Hub({ areas, selected, onSelect }: Props) {
         );
       })}
       <circle className="hub__home" cx={WAUSAU[0]} cy={WAUSAU[1]} r="7" />
-      <text className="hub__label hub__label--home" x={WAUSAU[0] + 13} y={WAUSAU[1] - 13} textAnchor="start">
+      <text className="hub__label hub__label--home" x={WAUSAU[0] + 30} y={WAUSAU[1] + 1} textAnchor="start">
         Wausau
       </text>
     </svg>

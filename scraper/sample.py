@@ -43,6 +43,17 @@ WINTER = [
     _segment(10, "US-10", "Portage", "Normal", "Dry", (44.47, -89.52), (44.35, -88.95), "between Stevens Point and Waupaca"),
     _segment(11, "US-10, WI-441", "Waupaca", "Normal", "Dry", (44.35, -88.95), (44.27, -88.50), "between Waupaca and Appleton"),
     _segment(12, "WI-52", "Marathon", "Partially Covered", "Snow", (44.96, -89.60), (45.05, -89.30), "between Wausau and County Y"),
+    _segment(14, "WI-97", "Marathon", "Partially Covered", "Snow", (44.94, -90.08), (44.69, -90.16), "between WIS 29 and Marshfield"),
+    _segment(15, "WI-97", "Marathon", "Normal", "Wet", (44.95, -90.08), (45.14, -90.10), "between WIS 29 and Athens"),
+    _segment(16, "WI-34", "Portage", "Normal", "Wet", (44.72, -89.68), (44.50, -89.80), "between I-39 and Rudolph"),
+    _segment(17, "WI-34", "Wood", "Normal", "Wet", (44.50, -89.80), (44.40, -89.82), "between Rudolph and Wisconsin Rapids"),
+    _segment(18, "US-45", "Langlade", "Completely Covered", "Snow", (45.03, -89.20), (45.13, -89.15), "between the Shawano County line and Antigo"),
+    _segment(19, "WI-13", "Clark", "Partially Covered", "Snow", (44.95, -90.32), (45.03, -90.33), "between Abbotsford and the Taylor County line"),
+    _segment(20, "WI-13", "Taylor", "Partially Covered", "Snow", (45.03, -90.33), (45.13, -90.34), "between the Clark County line and Medford"),
+    _segment(21, "WI-64", "Lincoln", "Completely Covered", "Snow", (45.18, -89.66), (45.22, -89.48), "between Merrill and WIS 17"),
+    _segment(22, "WI-17", "Oneida", "Travel Not Advised", "Ice", (45.40, -89.45), (45.62, -89.41), "between County Q and Rhinelander"),
+    _segment(23, "WI-54", "Wood", "Normal", "Wet", (44.39, -89.80), (44.42, -89.62), "between Wisconsin Rapids and the Portage County line"),
+    _segment(24, "US-8", "Oneida", "Completely Covered", "Snow", (45.55, -89.75), (45.62, -89.45), "between the Lincoln County line and WIS 47"),
     _segment(13, "I-94", "Dane", "Normal", "Dry", (43.10, -89.20), (43.05, -88.80), "between Madison and Lake Mills"),
 ]
 

@@ -70,7 +70,7 @@ export function Hero({ data, now, stale, selected, onSelect }: Props) {
   return (
     <header className={`hero hero--${v.level}`}>
       <div className="hero__main">
-        <p className="hero__kicker">Road conditions · Marathon County and the routes out of Wausau</p>
+        <p className="hero__kicker">Road conditions · Marathon County, central Wisconsin and the routes out of Wausau</p>
         <h1>{v.headline}</h1>
         {v.detail && <p className="hero__dek">{v.detail}</p>}
         <p className="hero__stamp">

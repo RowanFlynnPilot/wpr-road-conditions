@@ -52,8 +52,8 @@ def main() -> None:
     mids = [(s, _midpoint(s)) for s in winter]
     print("\nPer route: RoadwayName values of segments inside the route's box (count):")
     for route in ROUTES:
-        names = Counter(s["RoadwayName"] for s, mid in mids if _in(mid, route.bbox))
-        print(f"  {route.id} (config expects {route.roadways}):")
+        names = Counter(s["RoadwayName"] for s, mid in mids if any(_in(mid, leg.bbox) for leg in route.legs))
+        print(f"  {route.id} (config expects {[leg.roadways for leg in route.legs]}):")
         for name, count in sorted(names.items()):
             print(f"    {name!r}: {count}")
 

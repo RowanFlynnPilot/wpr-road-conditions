@@ -93,6 +93,8 @@ export interface Sign {
 export interface Segment {
   id: number;
   roadway: string;
+  /** One county, title case: "Marathon". */
+  county: string;
   location: string;
   condition: Condition;
   surface: string;

@@ -1,7 +1,7 @@
 # wpr-road-conditions
 
-Reader-facing winter road conditions tool for Wausau Pilot & Review: Marathon County plus the
-travel corridors out of Wausau. Embedded in WordPress by iframe.
+Reader-facing winter road conditions tool for Wausau Pilot & Review: Marathon County, every reported
+highway in the ten counties around it, and ten routes out of Wausau. Embedded in WordPress by iframe.
 
 ## Pipeline
 
@@ -29,7 +29,8 @@ never waits on a forecast.
 
 ## Layout
 
-- `scraper/config.py` — routes (roadway names, bounding box, counties, stops), condition order, NWS alert types
+- `scraper/config.py` — routes (legs of roadway names + bounding box + counties, stops), the ten-county
+  region, condition order, NWS alert types
 - `scraper/build.py` — pure transform, raises on anything unexpected
 - `scraper/weather.py` — pure: NWS grid intervals to hourly values, observation, severity index, sun times
 - `scraper/geo.py` — places a point along a route's axis (the straight lines between its stops)
@@ -120,8 +121,15 @@ county-road conditions, and a feed for Wausau snow emergencies.
 
 ## Data model
 
-Every card is an "area": `county` (Marathon County, always first and selected by default) plus one per
-route. Segments, events, cameras and alerts each carry `areas: string[]`. One area is always selected;
+Every card is an "area": `county` (Marathon County, always first and selected by default), `region`
+(Central Wisconsin: every reported highway in Marathon, Lincoln, Langlade, Shawano, Waupaca, Portage,
+Wood, Clark, Taylor and Oneida counties, about 165 stretches) plus one per route. A route is one or
+more legs (highway + box + counties), so a trip can change highways: Marshfield is WIS 29 then WIS 97.
+The five long corridors were checked against a real pull. The five shorter routes (`marshfield`,
+`rapids`, `antigo`, `medford`, `rhinelander`) were planned from 511WI's public segment list; their
+Marathon County legs are verified against real geometry, their legs in other counties are not, so
+check each strip after the first deployed run. The region has no strip and stays out of the headline
+unless the trouble is somewhere no route goes. Segments, events, cameras and alerts each carry `areas: string[]`. One area is always selected;
 the lists show only that area and the map dims everything else. NWS alerts match on SAME county codes
 (`config.COUNTY_SAME`), not on the free-text area description. Card counts: closures and
 crashes/incidents, plus scheduled closures as their own count. Events from the WZDx work-zone feed are
