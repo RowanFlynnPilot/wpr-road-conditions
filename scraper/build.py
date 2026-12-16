@@ -32,6 +32,7 @@ from .config import (
     HOME_ID,
     NO_REPORT,
     OUTLOOK_HOURS,
+    PART_MAX_SHARE,
     REGION_BBOX,
     REGION_COUNTIES,
     REGION_ID,
@@ -68,12 +69,15 @@ def _in_region(lat: float, lon: float, county: str | None) -> bool:
     return county in REGION_COUNTIES if county else _in_bbox(lat, lon, REGION_BBOX)
 
 
-def _area_ids(roadway: str, lat: float, lon: float, county: str | None) -> list[str]:
+def _area_ids(roadway: str, lat: float, lon: float, county: str | None, stretch: bool = False) -> list[str]:
+    """`stretch`: placing a whole stretch of highway by its midpoint. A `reach` leg never
+    takes one that way; it takes the part inside its box (see build_segments)."""
     home = [HOME_ID] if county == HOME_COUNTY else []
     region = [REGION_ID] if _in_region(lat, lon, county) else []
     names = roads.tokens(roadway)
     return home + region + [
-        r.id for r in ROUTES if any(_on_leg(leg, names, lat, lon, county) for leg in r.legs)
+        r.id for r in ROUTES
+        if any(_on_leg(leg, names, lat, lon, county) for leg in r.legs if not (stretch and leg.reach))
     ]
 
 
@@ -115,10 +119,10 @@ def build_segments(raw: list[dict], unknown: list[str] | None = None) -> list[di
         points = [p for line in lines for p in line]
         mid_lat, mid_lon = points[len(points) // 2]
         # AreaName is a single county in title case, e.g. "Marathon".
-        areas = _area_ids(item["RoadwayName"], mid_lat, mid_lon, item["AreaName"])
+        areas = _area_ids(item["RoadwayName"], mid_lat, mid_lon, item["AreaName"], stretch=True)
         total = sum(polyline.miles(line) for line in lines)
         # Routes that take only the part of this stretch inside a `reach` leg: id -> share of its miles.
-        share, inside_points = {}, {}
+        share, inside_points, parts = {}, {}, {}
         names = roads.tokens(item["RoadwayName"])
         for route in ROUTES:
             if route.id in areas:
@@ -133,6 +137,12 @@ def build_segments(raw: list[dict], unknown: list[str] | None = None) -> list[di
                 if inside > 0.25 and total:
                     share[route.id] = round(inside / total, 3)
                     inside_points[route.id] = [p for run in runs for p in run]
+                    # The page draws only this part when the route is picked. All but the whole stretch: no need.
+                    if share[route.id] < PART_MAX_SHARE:
+                        parts[route.id] = [
+                            polyline.simplify(run, SHAPE_TOLERANCE_DEGREES) for run in runs if len(run) > 1
+                        ]
+                    break
         areas = areas + list(share)
         if not areas:
             continue
@@ -145,6 +155,7 @@ def build_segments(raw: list[dict], unknown: list[str] | None = None) -> list[di
             "surface": item["RoadSurface"],
             "areas": areas,
             "share": share,
+            "parts": parts,
             # For the strips only, taken from the full shape; build() removes it.
             "_inside": inside_points,
             # Measured on the full shape; only what the map draws is thinned.
@@ -432,6 +443,15 @@ def build_notices(raw: list[dict]) -> list[dict]:
     return notices
 
 
+def _segment_snapshot(segments: list[dict]) -> dict[str, int]:
+    """Each stretch's condition as its place in CONDITIONS (-1 with no report), so the page
+    can tell worse from better for a trip that is not one of the areas."""
+    return {
+        str(seg["id"]): CONDITIONS.index(seg["condition"]) if seg["condition"] in CONDITIONS else -1
+        for seg in segments
+    }
+
+
 def _snapshot(areas: list[dict]) -> dict[str, list]:
     """What a later run needs to tell worse from better: for each area, how bad its
     worst condition is (None with no report) and how many miles are not normal."""
@@ -444,15 +464,18 @@ def _snapshot(areas: list[dict]) -> dict[str, list]:
     }
 
 
-def build_history(previous: dict | None, areas: list[dict], now: int) -> list[dict]:
+def build_history(previous: dict | None, areas: list[dict], now: int, segments: list[dict] | None = None) -> list[dict]:
     """The last two hours of snapshots, oldest first, ending with this run's.
     `previous` is the last published conditions.json (None on a first run)."""
     past = [
-        {"t": int(entry["t"]), "areas": dict(entry["areas"])}
+        {"t": int(entry["t"]), "areas": dict(entry["areas"]), **({"segments": dict(entry["segments"])} if entry.get("segments") else {})}
         for entry in (previous or {}).get("history", [])
         if 0 < now - int(entry["t"]) <= HISTORY_SECONDS
     ]
-    return [*past, {"t": now, "areas": _snapshot(areas)}]
+    latest = {"t": now, "areas": _snapshot(areas)}
+    if segments:
+        latest["segments"] = _segment_snapshot(segments)
+    return [*past, latest]
 
 
 def trend(history: list[dict], area_id: str, now: int) -> str | None:
@@ -519,7 +542,7 @@ def build(
         {**_summarize(aid, label, via, segments, built_events, alerts, now), "strip": strips.get(aid)}
         for aid, label, via, _ in AREAS
     ]
-    history = build_history(extras.get("previous"), areas, now)
+    history = build_history(extras.get("previous"), areas, now, segments)
     borrowed = {route.id: nearby_cameras(route, built_cameras) for route in ROUTES}
     for area in areas:
         area["trend"] = trend(history, area["id"], now)

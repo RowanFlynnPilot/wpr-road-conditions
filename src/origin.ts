@@ -3,7 +3,7 @@
 // place they can sensibly drive to over those routes, built here from the route data.
 import { CONDITION_ORDER, inEffect, roadLabel } from "./conditions";
 import { MAX_DETOUR, planTrip, townSlug, tripTowns } from "./trip";
-import type { Area, Condition, Conditions } from "./types";
+import type { Area, Condition, Conditions, LatLon, Segment } from "./types";
 
 export const HOME_TOWN = "Wausau";
 /** A trip this short sits with the nearby towns; a longer one with the long trips. */
@@ -36,6 +36,51 @@ function heading(from: { lat: number; lon: number }, to: { lat: number; lon: num
   return POINTS[Math.round(((degrees + 360) % 360) / 45) % 8]!;
 }
 
+// The same rules as the scraper's `trend` (config.TREND_*), applied to the stretches of one trip.
+const TREND_WINDOW = [40 * 60, 90 * 60] as const;
+const TREND_SECONDS = 60 * 60;
+const TREND_MIN_MILES = 5;
+/** Best to worst, as the scraper numbers them in its history (config.CONDITIONS). */
+const RANK: Condition[] = ["Normal", "Partially Covered", "Completely Covered", "Travel Not Advised"];
+
+/** Each stretch's condition about an hour ago, or null when no run of that age kept them. */
+function snapshotAnHourAgo(data: Conditions): Record<string, number> | null {
+  const aged = (data.history ?? []).filter((entry) => {
+    const age = data.generatedAt - entry.t;
+    return entry.segments && age >= TREND_WINDOW[0] && age <= TREND_WINDOW[1];
+  });
+  if (aged.length === 0) return null;
+  const nearest = aged.reduce((a, b) =>
+    Math.abs(data.generatedAt - a.t - TREND_SECONDS) <= Math.abs(data.generatedAt - b.t - TREND_SECONDS) ? a : b,
+  );
+  return nearest.segments!;
+}
+
+/** "worse" or "better" against an hour ago, for the stretches a trip drives (id -> miles driven on it). */
+export function tripTrend(
+  driven: Map<number, number>,
+  segments: Map<number, Pick<Segment, "condition">>,
+  then: Record<string, number>,
+): Area["trend"] {
+  const now = { worst: -1, miles: 0 };
+  const before = { worst: -1, miles: 0 };
+  for (const [id, miles] of driven) {
+    const was = then[id];
+    const segment = segments.get(id);
+    if (was === undefined || !segment) continue; // a stretch with no past: leave it out of both sides
+    const rank = RANK.indexOf(segment.condition); // -1 with no report
+    now.worst = Math.max(now.worst, rank);
+    before.worst = Math.max(before.worst, was);
+    if (rank >= 1) now.miles += miles;
+    if (was >= 1) before.miles += miles;
+  }
+  if (now.worst < 0 || before.worst < 0) return null;
+  if (now.worst !== before.worst) return now.worst > before.worst ? "worse" : "better";
+  const change = now.miles - before.miles;
+  if (Math.abs(change) < Math.max(TREND_MIN_MILES, 0.25 * Math.max(now.miles, before.miles))) return null;
+  return change > 0 ? "worse" : "better";
+}
+
 export const tripAreaId = (from: string, to: string) => `from:${townSlug(from)}:${townSlug(to)}`;
 
 /** The starting town named in a card's id ("from:marshfield:green-bay"), or null for a Wausau route. */
@@ -55,6 +100,9 @@ export function withOrigin(data: Conditions, origin: string): Conditions {
   const stopOf = new Map(routes.flatMap((area) => area.strip!.stops.map((stop) => [stop.name, stop] as const)));
   const updatedOf = new Map(data.segments.map((segment) => [segment.id, segment.updated]));
   const roadOf = new Map(data.segments.map((segment) => [segment.id, segment.roadway]));
+  const segmentOf = new Map(data.segments.map((segment) => [segment.id, segment]));
+  const partTags = new Map<number, Record<string, LatLon[][]>>();
+  const hourAgo = snapshotAnHourAgo(data);
   const nowMs = data.generatedAt * 1000;
   const tags = { segments: new Map<number, string[]>(), events: new Map<number, string[]>(), cameras: new Map<number, string[]>() };
   const tag = (map: Map<number, string[]>, key: number, id: string) => map.set(key, [...(map.get(key) ?? []), id]);
@@ -72,6 +120,7 @@ export function withOrigin(data: Conditions, origin: string): Conditions {
       const marks: NonNullable<Area["strip"]>["marks"] = [];
       const stops = [{ ...stopOf.get(origin)!, at: 0 }];
       let driven = 0;
+      const drivenMiles = new Map<number, number>();
       for (const leg of trip.legs) {
         const lo = driven / trip.miles;
         const share = leg.miles / trip.miles;
@@ -81,6 +130,10 @@ export function withOrigin(data: Conditions, origin: string): Conditions {
           if (last && last.id === span.id) last.to = lo + span.to * share;
           else spans.push({ id: span.id, from: lo + span.from * share, to: lo + span.to * share, condition: span.condition });
           miles[span.condition] += (span.to - span.from) * leg.miles;
+          drivenMiles.set(span.id, (drivenMiles.get(span.id) ?? 0) + (span.to - span.from) * leg.miles);
+          // Where the route under this leg drives only part of the stretch, so does the trip.
+          const part = segmentOf.get(span.id)?.parts?.[leg.area.id];
+          if (part && !partTags.get(span.id)?.[id]) partTags.set(span.id, { ...partTags.get(span.id), [id]: part });
           if (!tags.segments.get(span.id)?.includes(id)) tag(tags.segments, span.id, id);
         }
         for (const mark of leg.marks) {
@@ -117,7 +170,7 @@ export function withOrigin(data: Conditions, origin: string): Conditions {
         incidentCount: trip.events.filter((event) => event.type === "accidentsAndIncidents" && !event.fullClosure).length,
         alertCount: 0, // filled in below, once the alerts are tagged
         strip: { stops, spans, marks },
-        trend: null,
+        trend: hourAgo ? tripTrend(drivenMiles, segmentOf, hourAgo) : null,
         nearbyCameras: [],
       };
     });
@@ -133,7 +186,9 @@ export function withOrigin(data: Conditions, origin: string): Conditions {
   return {
     ...data,
     areas: [...data.areas.filter((area) => !area.strip), ...trips],
-    segments: retag(data.segments, tags.segments),
+    segments: retag(data.segments, tags.segments).map((segment) =>
+      partTags.has(segment.id) ? { ...segment, parts: { ...segment.parts, ...partTags.get(segment.id) } } : segment,
+    ),
     events: retag(data.events, tags.events),
     cameras: retag(data.cameras, tags.cameras),
     alerts,

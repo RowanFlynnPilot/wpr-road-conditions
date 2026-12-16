@@ -172,7 +172,18 @@ export function verdict(areas: Area[], events: RoadEvent[], outlook: Hour[] | nu
   // when the trouble is somewhere none of them go.
   const named = areas.filter((a) => a.id !== REGION_ID);
   const withWorst = (c: Condition) => {
-    const names = named.filter((a) => a.worst === c).map((a) => routeName(a.id));
+    const hit = named.filter((a) => a.worst === c);
+    // Trips from another town are named by where they go: "the drives to Minocqua and Rhinelander".
+    const towns = hit.filter((a) => a.id.startsWith("from:")).map((a) => a.label.split(" to ").pop()!);
+    const drives =
+      towns.length === 0
+        ? []
+        : towns.length === 1
+          ? [`the drive to ${towns[0]}`]
+          : towns.length <= 3
+            ? [`the drives to ${list(towns)}`]
+            : [`the drives to ${towns.slice(0, 2).join(", ")} and ${towns.length - 2} more`];
+    const names = [...hit.filter((a) => !a.id.startsWith("from:")).map((a) => routeName(a.id)), ...drives];
     const region = areas.find((a) => a.id === REGION_ID);
     const elsewhere = region?.worst === c && !named.some((a) => CONDITION_ORDER.indexOf(a.worst) <= CONDITION_ORDER.indexOf(c) && a.worst !== "No Report" && a.worst !== "Normal");
     return names.length === 0 && elsewhere ? ["highways in neighboring counties"] : names;

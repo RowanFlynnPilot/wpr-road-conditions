@@ -1,3 +1,4 @@
+import { HOME_TOWN } from "../origin";
 import { CONDITION_COLOR, CONDITION_ORDER, REGION_ID, ago, clock, compass, verdict } from "../conditions";
 import type { Conditions } from "../types";
 import { Hub } from "./Hub";
@@ -109,7 +110,8 @@ function Tally({ data }: { data: Conditions }) {
 }
 
 export function Hero({ data, base, origin, now, stale, selected, onSelect }: Props) {
-  const v = verdict(base.areas, base.events, base.outlook, now);
+  // From Wausau, the report as published. From another town, that town's own trips.
+  const v = verdict((origin === HOME_TOWN ? base : data).areas, base.events, base.outlook, now);
   return (
     <header className={`hero hero--${v.level}`}>
       <div className="hero__main">

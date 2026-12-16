@@ -512,3 +512,25 @@ def test_connectors_join_route_towns_and_have_no_card(data):
     # US 45 south of Antigo is on the Wausau-Antigo card and on the Antigo-Wittenberg connector.
     segment = next(s for s in data["segments"] if s["id"] == 18)
     assert "antigo" in segment["areas"] and "antigo-wittenberg" in segment["areas"]
+
+
+def test_a_reach_leg_takes_only_the_part_inside_its_box_and_publishes_that_shape(data):
+    # WIS 29 from County M to the Clark County line: Marshfield leaves it a few miles in.
+    partly = [s for s in data["segments"] if s["parts"]]
+    assert partly, "the sample has a stretch a route drives only part of"
+    for seg in partly:
+        for route_id, lines in seg["parts"].items():
+            assert route_id in seg["areas"] and seg["share"][route_id] < 0.97
+            assert all(len(line) > 1 for line in lines)
+            whole = sum(len(line) for line in seg["lines"])
+            assert sum(len(line) for line in lines) <= whole
+    assert all("_inside" not in s for s in data["segments"])
+
+
+def test_history_keeps_each_stretch_condition_for_trip_trends(data):
+    latest = data["history"][-1]
+    assert set(latest["segments"]) == {str(s["id"]) for s in data["segments"]}
+    assert set(latest["segments"].values()) <= {-1, 0, 1, 2, 3}
+    # Carried forward by the next run, which reads this one back.
+    later = build_module.build_history(data, data["areas"], data["generatedAt"] + 600, data["segments"])
+    assert later[-2]["segments"] == latest["segments"]

@@ -112,7 +112,12 @@ export interface Segment {
   miles: number;
   updated: number;
   lines: LatLon[][];
+  /** For a route that drives only part of this stretch: that part's shape, by area id. */
+  parts?: Record<string, LatLon[][]>;
 }
+
+/** The shape to draw for an area: the part it drives when it does not take the whole stretch. */
+export const shapeFor = (segment: Segment, areaId: string): LatLon[][] => segment.parts?.[areaId] ?? segment.lines;
 
 export interface RoadEvent {
   id: number;
@@ -160,6 +165,8 @@ export interface Conditions {
   inSeason: boolean;
   areas: Area[];
   segments: Segment[];
+  /** The last two hours of runs, oldest first. `segments` is each stretch's place in the condition order (-1: no report). */
+  history?: { t: number; areas: Record<string, [number | null, number]>; segments?: Record<string, number> }[];
   events: RoadEvent[];
   cameras: Camera[];
   alerts: Alert[];

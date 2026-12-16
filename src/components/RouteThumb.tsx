@@ -1,5 +1,5 @@
 import { CONDITION_COLOR, CONDITION_ORDER } from "../conditions";
-import type { Area, Segment } from "../types";
+import { shapeFor, type Area, type Segment } from "../types";
 
 const W = 96;
 const H = 72;
@@ -13,6 +13,7 @@ const PAD = 7;
 export function RouteThumb({ area, segments }: { area: Area; segments: Segment[] }) {
   const mine = segments
     .filter((segment) => segment.areas.includes(area.id))
+    .map((segment) => ({ ...segment, lines: shapeFor(segment, area.id) }))
     .sort((a, b) => CONDITION_ORDER.indexOf(b.condition) - CONDITION_ORDER.indexOf(a.condition));
   const stops = area.strip?.stops.filter((stop) => typeof stop.lat === "number") ?? [];
   const points = [...mine.flatMap((segment) => segment.lines.flat()), ...stops.map((stop) => [stop.lat, stop.lon] as const)];

@@ -57,6 +57,7 @@ export function RouteStrip({ strip, events, cameras, now, onCamera }: Props) {
   const eventById = new Map(events.map((e) => [e.id, e]));
   const cameraById = new Map(cameras.map((c) => [c.id, c]));
   const last = strip.stops.length - 1;
+  const crowded = crowdedNames(strip.stops);
   return (
     <div className="strip strip--full">
       <div className="strip__marks">
@@ -109,7 +110,8 @@ export function RouteStrip({ strip, events, cameras, now, onCamera }: Props) {
         ))}
       </div>
       <div className="strip__names" aria-hidden="true">
-        {strip.stops.map((stop, index) => (
+        {strip.stops.map((stop, index) =>
+          crowded.has(stop.name) ? null : (
           <span
             key={stop.name}
             className={`strip__name${index === 0 ? " strip__name--first" : index === last ? " strip__name--last" : ""}`}
@@ -117,8 +119,23 @@ export function RouteStrip({ strip, events, cameras, now, onCamera }: Props) {
           >
             {stop.name}
           </span>
-        ))}
+          ),
+        )}
       </div>
     </div>
   );
+}
+
+/** A town's name needs about this much of the line to itself; the forecast row below lists every town anyway. */
+const NAME_ROOM = 0.14;
+
+/** Middle towns whose names would sit on a neighbour's: too close to the last name shown, or to the end. */
+export function crowdedNames(stops: { name: string; at: number }[]): Set<string> {
+  const hidden = new Set<string>();
+  let shownAt = 0;
+  stops.slice(1, -1).forEach((stop) => {
+    if (stop.at - shownAt < NAME_ROOM || 1 - stop.at < NAME_ROOM) hidden.add(stop.name);
+    else shownAt = stop.at;
+  });
+  return hidden;
 }

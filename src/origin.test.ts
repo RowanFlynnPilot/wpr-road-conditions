@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { originOfId, tripAreaId, withOrigin } from "./origin";
+import { crowdedNames } from "./components/Strip";
+import { verdict } from "./conditions";
+import { originOfId, tripAreaId, tripTrend, withOrigin } from "./origin";
 import type { Area, Conditions } from "./types";
 
 const stop = (name: string, lat: number, lon: number, at: number) => ({ name, lat, lon, at, forecast: null });
@@ -92,5 +94,39 @@ describe("connector routes", () => {
     const ids = withOrigin(linked, "Marshfield").areas.map((a) => a.id);
     expect(ids).toContain(tripAreaId("Marshfield", "Wisconsin Rapids"));
     expect(ids).not.toContain("marshfield-rapids");
+  });
+});
+
+describe("tripTrend", () => {
+  const segments = new Map([[1, { condition: "Normal" }], [2, { condition: "Completely Covered" }]] as const);
+  const driven = new Map([[1, 20], [2, 30]]);
+
+  it("says worse when the worst condition on the trip has risen", () => {
+    expect(tripTrend(driven, segments, { 1: 0, 2: 1 })).toBe("worse");
+  });
+  it("says better when it has eased", () => {
+    expect(tripTrend(driven, segments, { 1: 0, 2: 3 })).toBe("better");
+  });
+  it("says nothing when little changed or there is no past to compare", () => {
+    expect(tripTrend(driven, segments, { 1: 0, 2: 2 })).toBeNull();
+    expect(tripTrend(driven, segments, {})).toBeNull();
+  });
+  it("compares miles when the worst condition is the same", () => {
+    // Stretch 1 was also covered an hour ago: 20 fewer bad miles now.
+    expect(tripTrend(driven, segments, { 1: 2, 2: 2 })).toBe("better");
+  });
+});
+
+describe("crowdedNames", () => {
+  it("drops a middle town whose name would sit on its neighbour's", () => {
+    const stops = [{ name: "A", at: 0 }, { name: "B", at: 0.07 }, { name: "C", at: 0.3 }, { name: "D", at: 0.95 }, { name: "E", at: 1 }];
+    expect([...crowdedNames(stops)]).toEqual(["B", "D"]);
+  });
+});
+
+describe("verdict from another town", () => {
+  it("names the trips by where they go", () => {
+    const trips = withOrigin(data, "Marshfield").areas;
+    expect(verdict(trips, [], null, 0).headline).toBe("Snow covers parts of the drive to Minocqua.");
   });
 });

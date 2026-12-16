@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { COUNTIES } from "../assets/counties";
 import { CONDITION_COLOR, CONDITION_ORDER } from "../conditions";
 import type { Area, Segment } from "../types";
+import { shapeFor } from "../types";
 
 // A small real map: everything is placed by latitude and longitude, so the highways keep
 // their true shapes and the towns their true bearings from Wausau.
@@ -63,7 +64,9 @@ export function Hub({ areas, segments, origin, selected, onSelect }: Props) {
     return areas
       .filter((area) => area.strip && area.strip.stops.length > 1 && typeof area.strip.stops[0]!.lat === "number")
       .map((area) => {
-        const mine = worstLast.filter((segment) => segment.areas.includes(area.id));
+        const mine = worstLast
+          .filter((segment) => segment.areas.includes(area.id))
+          .map((segment) => ({ ...segment, lines: shapeFor(segment, area.id) }));
         const stops = area.strip!.stops;
         // Out of season there are no stretches to draw: the route is a plain line between its towns.
         const axis = path(stops.map((stop) => [stop.lat, stop.lon]));

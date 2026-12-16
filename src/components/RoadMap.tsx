@@ -14,7 +14,7 @@ import {
   isUrgent,
   snowShort,
 } from "../conditions";
-import type { Area, Camera, Conditions, LatLon } from "../types";
+import { shapeFor, type Area, type Camera, type Conditions, type LatLon, type Segment } from "../types";
 
 const WAUSAU: LatLon = [44.9591, -89.6301];
 const RADAR = "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png";
@@ -316,9 +316,10 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
   const tripKey = trip ? trip.ids.join() : "";
   const tripIds = useMemo(() => (tripKey ? new Set(tripKey.split(",").map(Number)) : null), [tripKey]);
   const lit = (segment: { id: number; areas: string[] }) => (tripIds ? tripIds.has(segment.id) : inArea(segment));
+  const partly = (segment: Segment) => !tripIds && inArea(segment) && Boolean(segment.parts?.[areaId]);
   // Only the lit geometry: a refresh that changes nothing must not move the map.
   const areaPoints = useMemo(
-    () => data.segments.filter((s) => (tripIds ? tripIds.has(s.id) : s.areas.includes(areaId))).flatMap((s) => s.lines.flat()),
+    () => data.segments.filter((s) => (tripIds ? tripIds.has(s.id) : s.areas.includes(areaId))).flatMap((s) => (tripIds ? s.lines : shapeFor(s, areaId)).flat()),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [areaId, tripKey, data.segments.length],
   );
@@ -418,10 +419,25 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
               pathOptions={
                 previewed(segment)
                   ? { color: "#16302c", weight: 11, opacity: 0.9 }
-                  : { color: "#ffffff", weight: 9, opacity: lit(segment) ? 0.95 : 0.35 }
+                  : { color: "#ffffff", weight: 9, opacity: lit(segment) && !partly(segment) ? 0.95 : 0.35 }
               }
             />
           ))}
+          {/* A route that leaves a stretch part-way lights only the part it drives. */}
+          {segments.filter(partly).flatMap((segment) => [
+            <Polyline
+              key={`partcasing${segment.id}:${areaId}`}
+              positions={shapeFor(segment, areaId)}
+              interactive={false}
+              pathOptions={{ color: "#ffffff", weight: 9, opacity: 0.95 }}
+            />,
+            <Polyline
+              key={`part${segment.id}:${areaId}`}
+              positions={shapeFor(segment, areaId)}
+              interactive={false}
+              pathOptions={{ color: CONDITION_COLOR[segment.condition], weight: 5, opacity: 1 }}
+            />,
+          ])}
           {segments.map((segment) => {
             const at = along.get(segment.id);
             return (
@@ -435,7 +451,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
               pathOptions={{
                 color: CONDITION_COLOR[segment.condition],
                 weight: 5,
-                opacity: previewed(segment) || lit(segment) ? 1 : 0.28,
+                opacity: previewed(segment) || (lit(segment) && !partly(segment)) ? 1 : 0.28,
               }}
               eventHandlers={{
                 add: (e) => {

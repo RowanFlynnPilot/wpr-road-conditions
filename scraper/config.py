@@ -199,13 +199,13 @@ LINKS = (
     # WIS 13's corridor: US 10 east out of Marshfield, WIS 186 south, WIS 73 east.
     _link("marshfield-rapids", ("Marshfield", "Wisconsin Rapids"), "US 10 · WIS 186 · WIS 73", (
         Leg(("WI-13",), (44.60, -90.20, 44.66, -90.10), ("Wood",)),
-        Leg(("US-10",), (44.58, -90.17, 44.65, -90.02), ("Wood",), reach=True),
+        Leg(("US-10",), (44.58, -90.145, 44.65, -90.02), ("Wood",), reach=True),
         Leg(("WI-186",), (44.42, -90.06, 44.64, -89.93), ("Wood",)),
         Leg(("WI-73",), (44.38, -89.97, 44.47, -89.85), ("Wood",), reach=True),
     ), ("Wood",)),
     _link("marshfield-point", ("Marshfield", "Stevens Point"), "US 10", (
         Leg(("WI-13",), (44.60, -90.20, 44.66, -90.10), ("Wood",)),
-        Leg(("US-10",), (44.55, -90.17, 44.66, -89.58), ("Wood", "Portage"), reach=True),
+        Leg(("US-10",), (44.55, -90.145, 44.66, -89.58), ("Wood", "Portage"), reach=True),
     ), ("Wood", "Portage")),
     _link("marshfield-abbotsford", ("Marshfield", "Abbotsford"), "WIS 13", (
         Leg(("WI-13",), (44.66, -90.40, 44.95, -90.15), ("Marathon", "Wood", "Clark")),
@@ -308,6 +308,8 @@ STOPS = tuple({s.name: s for s in (WAUSAU, *(s for r in ROUTES for s in r.stops)
 # Highway shapes are thinned before they are written: 0.00015 degrees is about 55
 # feet, well under the width of the line the map draws, and cuts the file by more than half.
 SHAPE_TOLERANCE_DEGREES = 0.00015
+# A route that uses less than this share of a stretch gets that part's shape too (`parts`).
+PART_MAX_SHARE = 0.97
 
 # How far ahead the Wausau hourly outlook runs, and the window for per-town totals.
 OUTLOOK_HOURS = 36

@@ -206,7 +206,7 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
 - A trip can go on the map ("Show this trip on the map"): `App` holds `tripView` (the stretch ids its
   legs drive over) and `RoadMap` lights those in place of the selected area until a route is picked.
   A trip link is `#trip=marshfield:green-bay` (`trip.tripFromHash`); a plain `#north` is still a route.
-- `npm test` runs `src/trip.test.ts` (vitest). The deploy workflow does not run it.
+- `npm test` runs the vitest files in `src/`. The deploy workflow runs it before the build.
 - Miles stay straight-line times 1.1: 511's stretch lengths were tried and overshoot (stretches run
   past a route's ends).
 - `?card` renders a 1080 square summary for the newsroom to screenshot (`SocialCard.tsx`); not linked.
@@ -238,7 +238,14 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   highways are outside the counties 511 data is kept for.
 - A trip card's `via` is read from the stretches driven, in order, so it uses 511's highway names.
 - Cards show a `RouteThumb`: the trip's real highway shapes in condition colors, ring at the start,
-  dot at the end. It draws whole stretches, so a stretch that runs past a town overshoots a little.
+  dot at the end.
+- A `reach` leg never takes a whole stretch by its midpoint: it takes the part inside its box, and
+  when that is under 97% of the stretch the segment carries `parts[routeId]`, that part's shape.
+  `types.shapeFor` picks it; the map, thumbnails and hero map light only that part. So a leg's box
+  edge is where the route leaves the highway (US 10 at WIS 186, US 45 at Monico).
+- From another town the headline is written from that town's trips ("the drive to Minocqua").
+  Trip trends come from `history[].segments` (each stretch's condition rank per run) and
+  `origin.tripTrend`, which mirrors `build.trend`; keep the two in step.
 
 ## Still to decide
 
