@@ -105,6 +105,11 @@ export function when(unix: number, nowMs: number): string {
   return sameDay ? hourLabel(unix) : `${hourLabel(unix)} ${weekday(unix)}`;
 }
 
+/** To the minute: "3:40 p.m." today, "3:40 p.m. Tuesday" otherwise. */
+export function whenExact(unix: number, nowMs: number): string {
+  return dayKey(unix) === dayKey(nowMs / 1000) ? clock(unix) : `${clock(unix)} ${weekday(unix)}`;
+}
+
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 export const compass = (degrees: number) => COMPASS[Math.round(degrees / 45) % 8];
 

@@ -15,7 +15,7 @@ import time
 
 from . import build as B
 from . import roads
-from .config import AREAS, PUBLISHED_URL, ROUTES, WAUSAU
+from .config import AREAS, PUBLISHED_URL, ROUTES, STOPS, WAUSAU
 
 MODES = ("storm", "offseason")
 
@@ -46,6 +46,25 @@ def _storm_condition(roadway: str, county: str) -> str | None:
     return None
 
 
+def _storm_past(segments: list[dict], areas: list[dict], now: int) -> list[dict]:
+    """Ten hours of invented snapshots: the roads go bad from the west, a step every 90 minutes,
+    and an hour ago every area was still better than now (so each card reads "worse")."""
+    if not segments:
+        return []
+    lon = {seg["id"]: seg["lines"][0][0][1] for seg in segments}
+    west, east = min(lon.values()), max(lon.values())
+    final = B._segment_snapshot(segments)
+    past = []
+    for age in range(10 * 3600, 0, -1800):
+        ranks = {}
+        for seg in segments:
+            onset = 3.0 + 5.0 * (east - lon[seg["id"]]) / ((east - west) or 1)  # hours ago it first turned
+            since = onset - age / 3600
+            ranks[str(seg["id"])] = final[str(seg["id"])] if final[str(seg["id"])] < 1 or since >= 3 else max(0, min(final[str(seg["id"])], int(since / 1.5) + (since > 0)))
+        past.append({"t": now - age, "areas": {area["id"]: [0, 0.0] for area in areas} if age <= 7200 else {}, "segments": ranks})
+    return past
+
+
 def rehearse(data: dict, mode: str, now: int) -> dict:
     """The published data, changed into a storm or an off-season pull as of `now`."""
     if mode not in MODES:
@@ -55,11 +74,18 @@ def rehearse(data: dict, mode: str, now: int) -> dict:
     shift = now - data["generatedAt"]
     nearby = {area["id"]: area.get("nearbyCameras", []) for area in data["areas"]}
 
-    for hours in (data.get("outlooks") or {}).values():
+    # The storm comes in from the west and drops more in the north, so towns differ.
+    where = {stop.name: stop for stop in STOPS}
+    west, east = min(s.lon for s in STOPS), max(s.lon for s in STOPS)
+    south, north = min(s.lat for s in STOPS), max(s.lat for s in STOPS)
+    for name, hours in (data.get("outlooks") or {}).items():
+        stop = where.get(name, WAUSAU)
+        begins = 1 + round((stop.lon - west) / (east - west) * 9)
+        strength = 0.25 + 0.4 * (stop.lat - south) / (north - south)
         for index, hour in enumerate(hours):
             hour["t"] += shift
-            if storm and 2 <= index <= 20:  # eighteen hours of snow, heaviest in the middle
-                hour.update(snow=round(0.45 * math.sin((index - 2) / 18 * math.pi) + 0.05, 2), pop=90, wx="snow", gust=34, vis=0.8)
+            if storm and begins <= index <= begins + 18:  # eighteen hours of snow, heaviest in the middle
+                hour.update(snow=round(strength * math.sin((index - begins) / 18 * math.pi) + 0.03, 2), pop=90, wx="snow", gust=34, vis=0.8)
     data["outlook"] = (data.get("outlooks") or {}).get(WAUSAU.name)
 
     if storm:
@@ -74,6 +100,16 @@ def rehearse(data: dict, mode: str, now: int) -> dict:
         }}]})
         data["events"] += B.build_events([{**event, "Organization": "ERS", "LastUpdated": now - 300} for event in _EVENTS], now)
         data["impact"] = [{"day": 1, "level": "MODERATE"}, {"day": 2, "level": "MINOR"}]
+        # Spotter reports so far: more to the west, where the snow began.
+        data["snowReports"] = sorted(
+            (
+                {"lat": round(stop.lat + 0.04, 2), "lon": round(stop.lon - 0.05, 2), "at": now - 1800 - 600 * index,
+                 "inches": round(max(0.4, 5.5 + (-89.6 - stop.lon) * 2.2), 1),
+                 "place": f"2 NW {stop.name}", "county": "", "source": ("Trained Spotter", "CoCoRaHS", "Public")[index % 3]}
+                for index, stop in enumerate(STOPS) if index % 2 == 0
+            ),
+            key=lambda report: -report["inches"],
+        )
         data["notices"] = [{"message": "Winter storm: WisDOT advises against travel in north central Wisconsin tonight.", "important": True}]
     else:
         data["segments"] = []
@@ -101,9 +137,7 @@ def rehearse(data: dict, mode: str, now: int) -> dict:
         {**B._summarize(area_id, label, via, data["segments"], data["events"], data["alerts"], now), "strip": strips.get(area_id)}
         for area_id, label, via, _ in AREAS
     ]
-    # A storm arrived within the hour: an hour ago every road was normal.
-    calm = {"t": now - 3600, "areas": {area["id"]: [0, 0.0] for area in areas}, "segments": {str(s["id"]): 0 for s in data["segments"]}}
-    history = B.build_history({"history": [calm]}, areas, now, data["segments"]) if storm else []
+    history = B.build_history({"history": _storm_past(data["segments"], areas, now)}, areas, now, data["segments"]) if storm else []
     for area in areas:
         area["trend"] = B.trend(history, area["id"], now) if history else None
         area["nearbyCameras"] = nearby.get(area["id"], [])

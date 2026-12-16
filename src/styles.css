@@ -611,6 +611,150 @@ button {
   cursor: pointer;
 }
 
+/* The map is showing an earlier report: amber, so it cannot be taken for now. */
+.map-trip--past {
+  top: auto;
+  bottom: 52px;
+  left: 10px;
+  background: var(--amber);
+}
+
+.map-trip--past button {
+  color: var(--amber);
+}
+
+/* --- Replay: the last day of reports, under the map --------------------------- */
+.replay {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule-soft);
+}
+
+.replay__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 0.82rem;
+  color: var(--slate);
+}
+
+.replay__head p {
+  flex: 1 1 auto;
+}
+
+.replay__play,
+.replay__now {
+  padding: 5px 12px;
+  border: 1px solid var(--teal-dark);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--teal-dark);
+  font: 700 0.78rem var(--sans);
+  cursor: pointer;
+}
+
+.replay__play::before {
+  content: "▸ ";
+}
+
+.replay__play[aria-pressed="true"] {
+  background: var(--teal-dark);
+  color: #fff;
+}
+
+.replay__play[aria-pressed="true"]::before {
+  content: "❙❙ ";
+}
+
+.replay__now {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.replay__track {
+  position: relative;
+  height: 46px;
+  margin-top: 8px;
+  border-radius: 4px;
+  background: rgb(22 48 44 / 0.05);
+  overflow: hidden;
+}
+
+.replay__track svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The slider lies over the chart: its track is invisible, its thumb is a line through the bars. */
+.replay__track input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: none;
+  cursor: ew-resize;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.replay__track input::-webkit-slider-runnable-track {
+  height: 100%;
+  background: none;
+}
+
+.replay__track input::-moz-range-track {
+  height: 100%;
+  background: none;
+}
+
+.replay__track input::-webkit-slider-thumb {
+  width: 6px;
+  height: 46px;
+  border: 1px solid #fff;
+  border-radius: 3px;
+  background: var(--ink);
+  -webkit-appearance: none;
+}
+
+.replay__track input::-moz-range-thumb {
+  width: 4px;
+  height: 46px;
+  border: 1px solid #fff;
+  border-radius: 3px;
+  background: var(--ink);
+}
+
+.replay__track input:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.replay__axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+  color: var(--muted);
+  font: 0.7rem var(--mono);
+}
+
+.replay__axis span:nth-child(2) {
+  color: var(--ink);
+  font-family: var(--sans);
+  font-weight: 600;
+  text-align: center;
+}
+
+@media (pointer: coarse) {
+  .replay__play,
+  .replay__now {
+    min-height: 40px;
+  }
+}
+
 .trip__actions {
   display: flex;
   flex-wrap: wrap;
@@ -1437,6 +1581,70 @@ button {
 
 .trip__events strong {
   color: var(--danger);
+}
+
+/* What the conditions do not say: darkness, a freeze on the way, wind. */
+.trip__flags {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 10px 12px 10px 28px;
+  background: var(--wash);
+  border-radius: 8px;
+  font-size: 0.88rem;
+  list-style: disc;
+}
+
+/* The same drive for each departure hour: one square an hour, shaded like the snow grid. */
+.leave {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule-soft);
+}
+
+.leave__title {
+  color: var(--muted);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.leave__title strong {
+  color: var(--ink);
+}
+
+.leave__strip {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin-top: 10px;
+}
+
+.leave__cell {
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: rgb(22 48 44 / 0.06);
+  cursor: pointer;
+}
+
+.leave__cell:hover {
+  outline: 2px solid var(--teal);
+  outline-offset: 1px;
+}
+
+.leave__cell--on {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.leave__axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 5px;
+  color: var(--muted);
+  font: 0.7rem var(--mono);
 }
 
 /* The steps fold away on phones only; wider, they are simply there. */
@@ -2444,6 +2652,25 @@ button {
   border-color: var(--amber-bright);
 }
 
+/* Snow measured on the ground: a teal-edged plate, apart from the forecast plates by the towns. */
+.pin--snow {
+  border: 2px solid var(--teal-dark);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--teal-dark);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+.legend .pin--snow {
+  display: inline-block;
+  width: 30px;
+  box-shadow: none;
+}
+
 .pin--temp {
   border: 1px solid var(--slate);
   border-radius: 10px;
@@ -2539,6 +2766,13 @@ button {
   margin-top: 10px;
   font-size: 0.84rem;
   color: var(--slate);
+}
+
+.swatch--county {
+  width: 16px;
+  height: 12px;
+  border: 1px solid rgb(22 48 44 / 0.4);
+  border-radius: 2px;
 }
 
 .legend li {
@@ -2884,6 +3118,178 @@ button {
 .key--night {
   background: #20304a;
   opacity: 0.16;
+}
+
+/* --- Snow arrival grid: towns down, hours across ----------------------------- */
+.snowgrid {
+  --snowgrid-name: 124px;
+  --snowgrid-total: 46px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--rule-soft);
+}
+
+.snowgrid__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  margin-bottom: 10px;
+}
+
+.snowgrid__head h3 {
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.snowgrid__head p {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.snowgrid__axis,
+.snowgrid__row {
+  display: grid;
+  align-items: stretch;
+  column-gap: 0;
+}
+
+.snowgrid__axis {
+  height: 30px;
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.snowgrid__tick {
+  position: relative;
+}
+
+.snowgrid__tick--day {
+  border-left: 1px dashed var(--rule);
+}
+
+/* Labels hang off their hour's left edge and run over the squares to its right. */
+.snowgrid__tick b,
+.snowgrid__tick i {
+  position: absolute;
+  left: 3px;
+  white-space: nowrap;
+  font-style: normal;
+}
+
+.snowgrid__tick b {
+  top: 0;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.snowgrid__tick i {
+  bottom: 2px;
+  left: 0;
+  font-family: var(--mono);
+  transform: translateX(-50%);
+}
+
+.snowgrid__rows {
+  display: grid;
+  gap: 2px;
+}
+
+.snowgrid__row {
+  height: 20px;
+}
+
+.snowgrid__town {
+  overflow: hidden;
+  padding: 0 8px 0 0;
+  border: 0;
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  font-size: 0.8rem;
+  line-height: 20px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.snowgrid__town:hover {
+  color: var(--teal-dark);
+  text-decoration: underline;
+}
+
+.snowgrid__town--route {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.snowgrid__row--picked .snowgrid__town {
+  color: var(--teal-dark);
+  font-weight: 700;
+}
+
+.snowgrid__row--picked .snowgrid__town::before {
+  content: "▸ ";
+}
+
+/* An hour with nothing falling is a faint square, so the grid still reads as a grid. */
+.snowgrid__cell {
+  background: rgb(22 48 44 / 0.045);
+  box-shadow: inset -1px 0 0 var(--paper);
+}
+
+.snowgrid__cell--day {
+  border-left: 1px dashed var(--rule);
+}
+
+.snowgrid__sum {
+  align-self: center;
+  padding-left: 8px;
+  color: var(--ink);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.snowgrid__axis .snowgrid__sum {
+  align-self: end;
+  padding-bottom: 2px;
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.snowgrid__key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+@media (max-width: 699px) {
+  .snowgrid {
+    --snowgrid-name: 112px;
+    --snowgrid-total: 40px;
+  }
+
+  .snowgrid__row {
+    height: 18px;
+  }
+
+  .snowgrid__town {
+    font-size: 0.74rem;
+    line-height: 18px;
+  }
 }
 
 /* --- Events ---------------------------------------------------------------- */
@@ -3474,6 +3880,7 @@ button {
 
   .flag,
   .hero,
+  .jump,
   .skeleton {
     margin-inline: -12px;
   }

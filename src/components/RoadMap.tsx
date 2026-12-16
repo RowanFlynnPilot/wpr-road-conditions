@@ -1,7 +1,9 @@
 import L, { type LatLngBoundsExpression } from "leaflet";
+import { conditionOf, frames, nearest } from "../replay";
+import { Replay } from "./Replay";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { GeoJSON, MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import { GeoJSON, ImageOverlay, MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { COUNTIES } from "../assets/counties";
 import { track } from "../analytics";
 import {
@@ -13,6 +15,7 @@ import {
   eventLabel,
   isUrgent,
   snowShort,
+  whenExact,
 } from "../conditions";
 import { shapeFor, type Area, type Camera, type Conditions, type LatLon, type Segment } from "../types";
 
@@ -77,14 +80,53 @@ const townIcon = (town: Town, mine: boolean) => {
 const tempIcon = (temp: number) =>
   L.divIcon({ className: "pin pin--temp", html: `${temp}°`, iconSize: [34, 20], iconAnchor: [17, 10] });
 
-type Layer = "radar" | "cameras" | "temps" | "roadwork";
+const reportIcon = (inches: number) =>
+  L.divIcon({ className: "pin pin--snow", html: `${inches}″`, iconSize: [40, 20], iconAnchor: [20, 10] });
+
+// The Weather Prediction Center's winter storm severity index for the next three days, as one
+// picture of the region: a fixed box, so every reader asks for the same image.
+const IMPACT_BOX: [[number, number], [number, number]] = [[43.5, -92.4], [46.7, -87.0]];
+const IMPACT_URL = (() => {
+  const a = L.CRS.EPSG3857.project(L.latLng(IMPACT_BOX[0]));
+  const b = L.CRS.EPSG3857.project(L.latLng(IMPACT_BOX[1]));
+  const width = 900;
+  const height = Math.round((width * (b.y - a.y)) / (b.x - a.x));
+  return (
+    "https://mapservices.weather.noaa.gov/vector/rest/services/outlooks/wpc_wssi/MapServer/export" +
+    `?bbox=${a.x},${a.y},${b.x},${b.y}&bboxSR=3857&imageSR=3857&size=${width},${height}` +
+    "&layers=show:4&transparent=true&format=png32&f=image"
+  );
+})();
+// The service's own legend colors.
+const IMPACT_KEY = [
+  { label: "Winter weather area", color: "#d2dfe7" },
+  { label: "Minor", color: "#faf5a3" },
+  { label: "Moderate", color: "#f7962f" },
+  { label: "Major", color: "#e61f26" },
+  { label: "Extreme", color: "#7853a1" },
+];
+
+type Layer = "radar" | "impact" | "reports" | "cameras" | "temps" | "roadwork";
 
 const LAYERS: { id: Layer; label: string }[] = [
   { id: "radar", label: "Radar" },
+  { id: "impact", label: "Storm impact" },
+  { id: "reports", label: "Snow reports" },
   { id: "cameras", label: "Cameras" },
   { id: "temps", label: "Temperatures" },
   { id: "roadwork", label: "Roadwork" },
 ];
+
+/** Weather Service alerts by weight: a warning outranks a watch, which outranks an advisory. */
+const TIERS = ["warning", "watch", "advisory"] as const;
+type AlertTier = (typeof TIERS)[number];
+export const alertTier = (event: string): AlertTier => (/Warning$/.test(event) ? "warning" : /Watch$/.test(event) ? "watch" : "advisory");
+// A wash under the highways, never strong enough to compete with their condition colors.
+const ALERT_FILL: Record<AlertTier, { color: string; opacity: number }> = {
+  warning: { color: "#b3261e", opacity: 0.2 },
+  watch: { color: "#b26a00", opacity: 0.2 },
+  advisory: { color: "#b26a00", opacity: 0.1 },
+};
 
 interface Props {
   data: Conditions;
@@ -306,10 +348,13 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
   const [layers, setLayers] = useState<Record<Layer, boolean>>({
     // Radar starts on when there is something to see.
     radar: data.alerts.length > 0 || (data.outlook?.[0]?.snow ?? 0) > 0,
+    impact: false,
+    reports: true,
     cameras: true,
     temps: true,
     roadwork: false,
   });
+  const reports = data.snowReports ?? [];
   const inArea = (item: { areas: string[] }) => item.areas.includes(areaId);
   const dim = (item: { areas: string[] }) => (inArea(item) ? 1 : 0.28);
   // Which highway stretches are lit: the planned trip's when there is one, else the selected area's.
@@ -323,16 +368,35 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [areaId, tripKey, data.segments.length],
   );
+  // The last day of reports for the area on screen, and the run the map is showing (null: now).
+  const past = useMemo(() => frames(data.history, data.segments, areaId), [data.history, data.segments, areaId]);
+  const [replayAt, setReplayAt] = useState<number | null>(null);
+  const replay = past && replayAt !== null ? nearest(past, replayAt) : null;
   // Draw the worst conditions last so they sit on top where segments overlap.
   const segments = useMemo(
     () =>
-      [...data.segments].sort(
-        (a, b) => CONDITION_ORDER.indexOf(b.condition) - CONDITION_ORDER.indexOf(a.condition),
-      ),
-    [data.segments],
+      data.segments
+        .map((segment) => (replay ? { ...segment, condition: conditionOf(replay.ranks[String(segment.id)]) } : segment))
+        .sort((a, b) => CONDITION_ORDER.indexOf(b.condition) - CONDITION_ORDER.indexOf(a.condition)),
+    [data.segments, replay],
   );
+  // Counties under a Weather Service alert, by the most serious kind in force there.
+  const alerted = useMemo(() => {
+    const worst = new Map<string, AlertTier>();
+    for (const alert of data.alerts) {
+      const tier = alertTier(alert.event);
+      for (const county of alert.counties) {
+        if (!worst.has(county) || TIERS.indexOf(tier) < TIERS.indexOf(worst.get(county)!)) worst.set(county, tier);
+      }
+    }
+    return worst;
+  }, [data.alerts]);
+  const tiersShown = TIERS.filter((tier) => [...alerted.values()].includes(tier));
   const available: Record<Layer, boolean> = {
     radar: true,
+    // Offered when the index or an alert says there is a storm to draw.
+    impact: data.impact.length > 0 || data.alerts.length > 0,
+    reports: reports.length > 0,
     cameras: data.cameras.length > 0,
     temps: data.stations.length > 0,
     roadwork: data.events.some((e) => !isUrgent(e)),
@@ -375,6 +439,16 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           />
+          {layers.impact && available.impact && (
+            <ImageOverlay
+              // A new picture each hour at most: the index is issued a few times a day.
+              url={`${IMPACT_URL}&t=${Math.floor(data.generatedAt / 3600)}`}
+              bounds={IMPACT_BOX}
+              opacity={0.55}
+              className="tiles-impact"
+              attribution='Storm impact: <a href="https://www.wpc.ncep.noaa.gov/wwd/wssi/wssi.php">Weather Prediction Center</a>'
+            />
+          )}
           {layers.radar &&
             (frame === null ? (
               <TileLayer
@@ -402,13 +476,19 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
           <ZoomWatch onZoom={setZoom} />
           <TouchDrag on={full} />
           <GeoJSON
+            // Leaflet styles a layer once, when it is made: a new key redraws it when the alerts change.
+            key={[...alerted].map(([county, tier]) => `${county}:${tier}`).join()}
             data={COUNTIES}
             interactive={false}
-            style={(feature) =>
-              feature?.properties.name === "Marathon"
-                ? { color: "#16302c", weight: 2, opacity: 0.5, fillColor: "#3a867c", fillOpacity: 0.07 }
-                : { color: "#16302c", weight: 1, opacity: 0.32, dashArray: "3 5", fillColor: "#3a867c", fillOpacity: 0.035 }
-            }
+            style={(feature) => {
+              const name = feature?.properties.name ?? "";
+              const tier = alerted.get(name);
+              const base =
+                name === "Marathon"
+                  ? { color: "#16302c", weight: 2, opacity: 0.5, fillColor: "#3a867c", fillOpacity: 0.07 }
+                  : { color: "#16302c", weight: 1, opacity: 0.32, dashArray: "3 5", fillColor: "#3a867c", fillOpacity: 0.035 };
+              return tier ? { ...base, fillColor: ALERT_FILL[tier].color, fillOpacity: ALERT_FILL[tier].opacity } : base;
+            }}
           />
 
           {segments.map((segment) => (
@@ -512,6 +592,20 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
                   </Popup>
                 </Marker>
               ))}
+          {layers.reports &&
+            reports.map((report) => (
+              <Marker key={`${report.lat},${report.lon}`} position={[report.lat, report.lon]} icon={reportIcon(report.inches)} zIndexOffset={-200}>
+                <Popup>
+                  <p className="popup__title">{report.inches}″ of snow measured</p>
+                  <p>
+                    {report.place}
+                    {report.county && `, ${report.county} County`}
+                  </p>
+                  <p>Reported to the National Weather Service{report.source && ` by: ${report.source.toLowerCase() === "public" ? "the public" : report.source}`}</p>
+                  <p className="mono popup__time">Measured {ago(report.at, now)}</p>
+                </Popup>
+              </Marker>
+            ))}
           {layers.temps &&
             data.stations.map((station) => (
               <Marker key={station.id} position={[station.lat, station.lon]} icon={tempIcon(station.temp)} opacity={dim(station)}>
@@ -581,6 +675,14 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
             </button>
           </p>
         )}
+        {replay && (
+          <p className="map-trip map-trip--past">
+            <span>Roads as of {whenExact(replay.t, now)}</span>
+            <button type="button" onClick={() => setReplayAt(null)}>
+              Back to now
+            </button>
+          </p>
+        )}
         {TOUCH && !full && <p className="map-hint">Use two fingers to move the map</p>}
         {layers.radar && (
           <button
@@ -641,7 +743,36 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
             Roadwork or scheduled closure
           </li>
         )}
+        {layers.reports && reports.length > 0 && (
+          <li>
+            <span className="pin pin--snow pin--key-wide">4″</span>
+            Snow measured, last 2 days
+          </li>
+        )}
+        {layers.impact &&
+          available.impact &&
+          IMPACT_KEY.map((item, index) => (
+            <li key={item.label}>
+              <span className="swatch swatch--county" style={{ background: item.color }} />
+              {index === 0 ? "Storm impact, next 3 days: winter weather area" : item.label}
+            </li>
+          ))}
+        {tiersShown.map((tier) => (
+          <li key={tier}>
+            <span className="swatch swatch--county" style={{ background: ALERT_FILL[tier].color, opacity: ALERT_FILL[tier].opacity * 2.4 }} />
+            County under a weather {tier}
+          </li>
+        ))}
       </ul>
+      {past && !full && (
+        <Replay
+          frames={past}
+          label={trip ? trip.label : (data.areas.find((a) => a.id === areaId)?.label ?? "")}
+          at={replay ? replay.t : null}
+          onAt={setReplayAt}
+          now={now}
+        />
+      )}
     </section>
     </div>
   );

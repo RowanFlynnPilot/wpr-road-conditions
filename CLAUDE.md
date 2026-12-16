@@ -194,7 +194,7 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
 
 - "Worse/Better than an hour ago": nothing is stored. Each run reads back its own last published
   `conditions.json` (`config.PUBLISHED_URL`, optional source `previous`), carries two hours of
-  `history` snapshots forward, and `build.trend` compares with the one nearest an hour old. A failed
+  full `history` snapshots forward (a day in all, see "Storm views"), and `build.trend` compares with the one nearest an hour old. A failed
   read just means no trend markers for an hour.
 - `area.nearbyCameras`: a route with no camera of its own borrows up to three within 20 miles of its
   line; the page says they are on other highways.
@@ -263,6 +263,34 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
 - From another town the headline is written from that town's trips ("the drive to Minocqua").
   Trip trends come from `history[].segments` (each stretch's condition rank per run) and
   `origin.tripTrend`, which mirrors `build.trend`; keep the two in step.
+
+## Storm views (added Dec 16, 2026)
+
+- Snow arrival grid (`SnowGrid.tsx`, under the forecast chart): towns north to south, one square an
+  hour, shaded by forecast snowfall; a town's name picks it for the chart. Hidden when no town has snow.
+- Replay (`src/replay.ts`, `Replay.tsx`, under the map legend): `history` now keeps a day. Every run for
+  two hours (with `areas`, for trends), then one per half hour with stretches only
+  (`config.HISTORY_*`), about 115 kB more raw. The strip charts the selected area's miles by
+  condition; dragging or playing recolors the map's stretches (`RoadMap` holds `replayAt`) under an
+  amber "Roads as of ..." banner. Hidden under two hours of history or when no road left normal.
+- Counties under a Weather Service alert are washed red (warning) or amber (watch, advisory) on the
+  map, from `alert.counties`; the legend names the tier.
+- Trip planner: `trip.departures` runs the same drive for the next 24 departure hours (forecast
+  weather only) and `turningPoint` words when snow arrives or clears; the strip's squares set the
+  leaving hour. `trip.tripFlags` adds darkness, a freeze on the way, gusts of 35 mph and visibility
+  under a mile. Never word either as a forecast of the roads.
+- Snow reports (`snowReports`, optional source `snow`): Weather Service local storm reports from
+  `mesonet.agron.iastate.edu/geojson/lsr.geojson?states=WI&hours=48` (keyless, verified Dec 16, 2026;
+  the `wfo` parameter is ignored, `states` works). Kept: snow, 0.1 inch or more, within 0.3 degrees of
+  the route towns' box, latest per place. On the verifying pull none were inside coverage, so the
+  pins have only been seen with rehearsal data: check them after the first real snowfall.
+- Storm impact layer: the browser loads one picture of the severity index for days 1 to 3
+  (`wpc_wssi/MapServer/export`, layer 4) over a fixed box. Off by default; offered when Wausau's
+  index or an alert is active. Legend colors were read from the service's own legend.
+- Not added: forecast snow totals as a map layer. The Weather Service's image service
+  (`digital.weather.gov/ndfd/wms`, layer `ndfd.conus.totalsnowamt`, needs a `vtit` time) draws, but
+  publishes no legend (GetLegendGraphic answers 501), so the colors could not be labeled in inches.
+- New analytics events: `replay_play`, `replay_scrub`, `forecast_town`.
 
 ## Still to decide
 

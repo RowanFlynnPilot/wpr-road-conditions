@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planTrip, tripFromHash, tripHash, tripTowns } from "./trip";
+import { departures, planTrip, tripFlags, tripFromHash, tripHash, tripTowns, turningPoint } from "./trip";
 import type { Area, Hour, RoadEvent } from "./types";
 
 const stop = (name: string, lat: number, lon: number, at: number) => ({ name, lat, lon, at, forecast: null });
@@ -97,5 +97,42 @@ describe("trip links", () => {
     expect(tripFromHash("#north", towns)).toBeNull();
     expect(tripFromHash("#trip=wausau:duluth", towns)).toBeNull();
     expect(tripFromHash("#trip=wausau:wausau", towns)).toBeNull();
+  });
+});
+
+describe("leaving at another hour", () => {
+  // Snow in Minocqua from the sixth hour on; Wausau and Merrill stay dry.
+  const forecast = (snowFrom: number | null) =>
+    Array.from({ length: 30 }, (_, i) => ({ ...hour(LEAVE + i * 3600, 20), snow: snowFrom !== null && i >= snowFrom ? 0.4 : 0 }));
+  const towns = { Wausau: forecast(null), Merrill: forecast(null), Minocqua: forecast(6) };
+  const leaves = Array.from({ length: 12 }, (_, i) => LEAVE + i * 3600);
+
+  it("reads each town's forecast at the hour it would be reached", () => {
+    const list = departures(AREAS, towns, "Wausau", "Minocqua", leaves);
+    expect(list).toHaveLength(12);
+    // Minocqua is over an hour away: leaving at hour 4 arrives in hour 5, still dry; hour 5 arrives in the snow.
+    expect(list.map((d) => d.snow > 0)).toEqual([false, false, false, false, false, true, true, true, true, true, true, true]);
+  });
+
+  it("finds when the snow arrives, or clears", () => {
+    const arrives = turningPoint(departures(AREAS, towns, "Wausau", "Minocqua", leaves))!;
+    expect(arrives.kind).toBe("arrives");
+    expect(arrives.at.ahead).toBe(5);
+    const ending = { ...towns, Minocqua: forecast(0).map((h, i) => (i >= 8 ? { ...h, snow: 0 } : h)) };
+    const clears = turningPoint(departures(AREAS, ending, "Wausau", "Minocqua", leaves))!;
+    expect(clears.kind).toBe("clears");
+    expect(turningPoint(departures(AREAS, { ...towns, Minocqua: forecast(null) }, "Wausau", "Minocqua", leaves))).toBeNull();
+  });
+
+  it("flags darkness, a freeze on the way and strong gusts", () => {
+    const at = (temp: number, day: boolean, gust: number | null = null) => Array.from({ length: 30 }, (_, i) => ({ ...hour(LEAVE + i * 3600, temp), day, gust }));
+    const trip = planTrip(AREAS, [], { Wausau: at(35, true), Merrill: at(33, true), Minocqua: at(28, false, 40) }, "Wausau", "Minocqua", LEAVE)!;
+    expect(tripFlags(trip, "Wausau")).toEqual([
+      "It gets dark before you reach Minocqua.",
+      "Temperatures fall to freezing by Minocqua: wet pavement can ice over.",
+      "Gusts near 40 mph around Minocqua.",
+    ]);
+    const plain = planTrip(AREAS, [], { Wausau: at(20, true), Merrill: at(20, true), Minocqua: at(18, true) }, "Wausau", "Minocqua", LEAVE)!;
+    expect(tripFlags(plain, "Wausau")).toEqual([]);
   });
 });

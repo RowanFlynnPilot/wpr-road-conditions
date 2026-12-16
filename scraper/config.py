@@ -302,6 +302,13 @@ WINTER_ALERTS = frozenset({
     "Cold Weather Advisory",
 })
 
+# Snowfall reports (Weather Service local storm reports, republished by the Iowa Environmental
+# Mesonet): kept when measured in the last two days, a tenth of an inch or more, and within
+# about 20 miles of a route town.
+SNOW_REPORT_SECONDS = 48 * 3600
+SNOW_REPORT_MARGIN_DEGREES = 0.3
+SNOW_REPORT_LIMIT = 60
+
 # Every distinct forecast point, Wausau first.
 STOPS = tuple({s.name: s for s in (WAUSAU, *(s for r in ROUTES for s in r.stops))}.values())
 
@@ -347,7 +354,9 @@ WSSI_LEVELS = ("winter weather area", "minor", "moderate", "major", "extreme")
 # Where the last run's data is published. Each run reads it back to tell a route
 # that is getting worse from one that is clearing; nothing is stored anywhere else.
 PUBLISHED_URL = "https://rowanflynnpilot.github.io/wpr-road-conditions/data/conditions.json"
-HISTORY_SECONDS = 2 * 3600        # how much of the past each run carries forward
+HISTORY_SECONDS = 24 * 3600       # how much of the past each run carries forward
+HISTORY_FULL_SECONDS = 2 * 3600   # every run is kept this long (the trend markers read these)
+HISTORY_COARSE_SECONDS = 30 * 60  # older than that: one snapshot per half hour, stretches only
 TREND_WINDOW = (40 * 60, 90 * 60)  # compare with the snapshot nearest an hour ago, within this age
 TREND_SECONDS = 60 * 60
 TREND_MIN_MILES = 5               # a change smaller than this (and a quarter of the total) is noise

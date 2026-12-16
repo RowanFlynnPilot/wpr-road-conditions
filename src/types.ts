@@ -159,6 +159,18 @@ export interface Alert {
   instruction: string | null;
 }
 
+export interface SnowReport {
+  lat: number;
+  lon: number;
+  inches: number;
+  /** When it was measured, unix. */
+  at: number;
+  place: string;
+  county: string;
+  /** Who measured it: "Trained Spotter", "CoCoRaHS", "Public". */
+  source: string;
+}
+
 export interface Conditions {
   generatedAt: number;
   /** False when 511 is reporting no winter road conditions at all. */
@@ -179,6 +191,8 @@ export interface Conditions {
   outlooks?: Record<string, Hour[]>;
   sun: { rise: number; set: number };
   impact: { day: number; level: string }[];
+  /** Snow measured on the ground and reported to the Weather Service in the last two days. */
+  snowReports?: SnowReport[];
   stations: Station[];
   signs: Sign[];
   travelTimes: TravelTime[];

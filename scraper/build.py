@@ -17,6 +17,11 @@ from datetime import datetime, timedelta, timezone
 
 from . import geo, polyline, roads, schedule, weather
 from .config import (
+    SNOW_REPORT_LIMIT,
+    SNOW_REPORT_MARGIN_DEGREES,
+    SNOW_REPORT_SECONDS,
+    HISTORY_COARSE_SECONDS,
+    HISTORY_FULL_SECONDS,
     HISTORY_SECONDS,
     NEARBY_CAMERA_COUNT,
     NEARBY_CAMERA_MILES,
@@ -443,6 +448,36 @@ def build_notices(raw: list[dict]) -> list[dict]:
     return notices
 
 
+def build_snow_reports(raw: dict, now: int) -> list[dict]:
+    """Measured snowfall near the routes: spotter, observer and public reports to the Weather
+    Service. One per place (the latest), deepest first."""
+    south = min(s.lat for s in STOPS) - SNOW_REPORT_MARGIN_DEGREES
+    north = max(s.lat for s in STOPS) + SNOW_REPORT_MARGIN_DEGREES
+    west = min(s.lon for s in STOPS) - SNOW_REPORT_MARGIN_DEGREES
+    east = max(s.lon for s in STOPS) + SNOW_REPORT_MARGIN_DEGREES
+    latest: dict[tuple[float, float], dict] = {}
+    for feature in raw["features"]:
+        item = feature["properties"]
+        if item["type"] != "S" or item["unit"] != "Inch" or item["magf"] is None:
+            continue
+        lat, lon, inches = float(item["lat"]), float(item["lon"]), float(item["magf"])
+        at = int(datetime.fromisoformat(item["valid"].replace("Z", "+00:00")).timestamp())
+        if inches < 0.1 or not (south <= lat <= north and west <= lon <= east):
+            continue
+        if not 0 <= now - at <= SNOW_REPORT_SECONDS:
+            continue
+        key = (round(lat, 2), round(lon, 2))
+        if key not in latest or at > latest[key]["at"]:
+            latest[key] = {
+                "lat": lat, "lon": lon, "inches": round(inches, 1), "at": at,
+                "place": " ".join(str(item["city"]).split()),
+                "county": str(item["county"] or ""),
+                "source": str(item["source"] or ""),
+            }
+    reports = sorted(latest.values(), key=lambda r: (-r["inches"], -r["at"]))
+    return reports[:SNOW_REPORT_LIMIT]
+
+
 def _segment_snapshot(segments: list[dict]) -> dict[str, int]:
     """Each stretch's condition as its place in CONDITIONS (-1 with no report), so the page
     can tell worse from better for a trip that is not one of the areas."""
@@ -465,13 +500,27 @@ def _snapshot(areas: list[dict]) -> dict[str, list]:
 
 
 def build_history(previous: dict | None, areas: list[dict], now: int, segments: list[dict] | None = None) -> list[dict]:
-    """The last two hours of snapshots, oldest first, ending with this run's.
+    """The last day of snapshots, oldest first, ending with this run's. Every run of the last
+    two hours is kept whole (the trend markers compare areas); older ones are thinned to one per
+    half hour and keep only each stretch's condition, which is what the page's replay draws.
     `previous` is the last published conditions.json (None on a first run)."""
-    past = [
-        {"t": int(entry["t"]), "areas": dict(entry["areas"]), **({"segments": dict(entry["segments"])} if entry.get("segments") else {})}
-        for entry in (previous or {}).get("history", [])
-        if 0 < now - int(entry["t"]) <= HISTORY_SECONDS
-    ]
+    past = []
+    slots = set()
+    for entry in sorted((previous or {}).get("history", []), key=lambda e: int(e["t"])):
+        age = now - int(entry["t"])
+        if not 0 < age <= HISTORY_SECONDS:
+            continue
+        recent = age <= HISTORY_FULL_SECONDS
+        if not recent:
+            slot = int(entry["t"]) // HISTORY_COARSE_SECONDS
+            if slot in slots or not entry.get("segments"):
+                continue
+            slots.add(slot)
+        past.append({
+            "t": int(entry["t"]),
+            "areas": dict(entry["areas"]) if recent else {},
+            **({"segments": dict(entry["segments"])} if entry.get("segments") else {}),
+        })
     latest = {"t": now, "areas": _snapshot(areas)}
     if segments:
         latest["segments"] = _segment_snapshot(segments)
@@ -571,4 +620,5 @@ def build(
         "signs": build_signs(extras["signs"]) if extras.get("signs") else [],
         "travelTimes": build_travel_times(extras["travel"], now) if extras.get("travel") else [],
         "notices": build_notices(extras["notices"]) if extras.get("notices") else [],
+        "snowReports": build_snow_reports(extras["snow"], now) if extras.get("snow") else [],
     }

@@ -197,6 +197,28 @@ EXTRAS = {
         "windSpeed": {"value": 27.8}, "windGust": {"value": 51.9}, "windDirection": {"value": 330},
         "visibility": {"value": 2400},
     }},
+    "snow": {"type": "FeatureCollection", "features": [
+        {"properties": {**_report, **extra}} for _report in [{
+            "type": "S", "unit": "Inch", "state": "WI", "source": "Trained Spotter", "county": "Marathon",
+        }] for extra in [
+            {"city": "2 N Wausau", "lat": 44.99, "lon": -89.63, "magf": 4.5,
+             "valid": datetime.fromtimestamp(NOW - 3600, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")},
+            # The same place two hours earlier: only the later one is kept.
+            {"city": "2 N Wausau", "lat": 44.99, "lon": -89.63, "magf": 2.0,
+             "valid": datetime.fromtimestamp(NOW - 3 * 3600, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")},
+            {"city": "Merrill", "county": "Lincoln", "lat": 45.18, "lon": -89.68, "magf": 6.2, "source": "CoCoRaHS",
+             "valid": datetime.fromtimestamp(NOW - 7200, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")},
+            # Too far away, too old, a trace, and hail: all dropped.
+            {"city": "Superior", "lat": 46.72, "lon": -92.10, "magf": 9.0,
+             "valid": datetime.fromtimestamp(NOW - 3600, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")},
+            {"city": "Mosinee", "lat": 44.79, "lon": -89.70, "magf": 3.0,
+             "valid": datetime.fromtimestamp(NOW - 60 * 3600, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")},
+            {"city": "Stratford", "lat": 44.80, "lon": -90.08, "magf": 0.0001,
+             "valid": datetime.fromtimestamp(NOW - 3600, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")},
+            {"city": "Antigo", "lat": 45.14, "lon": -89.15, "magf": 1.0, "type": "H",
+             "valid": datetime.fromtimestamp(NOW - 3600, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")},
+        ]
+    ]},
     "rwis": {"data": [
         {"station": "WI117", "name": "I-39 @ CTH N Wausau ", "county": "Marathon", "lat": 44.9116, "lon": -89.6501,
          "tmpf": 26.4, "scond0": "Snow Warning", "vsby": 1.5,

@@ -218,3 +218,78 @@ export function planTrip(
     startWeather: hourAt(forecasts[from], leave),
   };
 }
+
+/** The forecast weather a trip would meet if it left at one hour: the worst of the towns passed, each at its own time. */
+export interface Departure {
+  /** Hours from now (0 is now). */
+  ahead: number;
+  leave: number;
+  /** Heaviest snowfall met, inches an hour. */
+  snow: number;
+  ice: boolean;
+  /** False when the forecast does not reach every town for this departure. */
+  known: boolean;
+}
+
+const WET = 0.05;
+export const isWet = (d: Departure) => d.ice || d.snow >= WET;
+
+/** The same trip for a run of departure hours: weather only, since nobody forecasts the roads. */
+export function departures(
+  areas: Area[],
+  forecasts: Record<string, Hour[]>,
+  from: string,
+  to: string,
+  leaves: number[],
+): Departure[] {
+  return leaves.flatMap((leave, ahead) => {
+    const trip = planTrip(areas, [], forecasts, from, to, leave);
+    if (!trip) return [];
+    const met = [trip.startWeather, ...trip.legs.map((leg) => leg.weather)];
+    const hours = met.filter((hour): hour is Hour => hour !== null);
+    return [{
+      ahead,
+      leave,
+      snow: Math.max(0, ...hours.map((hour) => hour.snow)),
+      ice: hours.some((hour) => hour.ice > 0 || hour.wx === "ice"),
+      known: hours.length === met.length,
+    }];
+  });
+}
+
+/**
+ * When the weather on the drive changes: the first dry departure if it is snowing on the
+ * drive now, or the last dry one before the snow arrives. Null when every hour is alike.
+ */
+export function turningPoint(list: Departure[]): { kind: "clears" | "arrives"; at: Departure } | null {
+  const known = list.filter((d) => d.known);
+  if (known.length < 2) return null;
+  const now = known[0]!;
+  const change = known.find((d) => isWet(d) !== isWet(now));
+  if (!change) return null;
+  return { kind: isWet(now) ? "clears" : "arrives", at: change };
+}
+
+/** Things about the drive that the conditions do not say: darkness, a freeze on the way, wind, poor visibility. */
+export function tripFlags(trip: Trip, from: string): string[] {
+  const met = [{ town: from, hour: trip.startWeather }, ...trip.legs.map((leg) => ({ town: leg.to, hour: leg.weather }))].filter(
+    (stop): stop is { town: string; hour: Hour } => stop.hour !== null,
+  );
+  if (met.length < 2) return [];
+  const flags: string[] = [];
+  const dark = met.filter((stop) => !stop.hour.day);
+  if (dark.length === met.length) flags.push("It will be dark for the whole drive.");
+  else if (dark.length > 0) {
+    flags.push(met[0]!.hour.day ? `It gets dark before you reach ${dark[0]!.town}.` : "The drive starts in the dark.");
+  }
+  const freeze = met.find((stop) => stop.hour.temp <= 32);
+  if (met[0]!.hour.temp > 32 && freeze) flags.push(`Temperatures fall to freezing by ${freeze.town}: wet pavement can ice over.`);
+  const gusty = met.filter((stop) => stop.hour.gust !== null).reduce<(typeof met)[number] | null>((a, b) => (!a || b.hour.gust! > a.hour.gust! ? b : a), null);
+  if (gusty && gusty.hour.gust! >= 35) {
+    const snowing = met.some((stop) => stop.hour.snow >= WET);
+    flags.push(`Gusts near ${gusty.hour.gust} mph around ${gusty.town}${snowing ? ": blowing snow can cut visibility" : ""}.`);
+  }
+  const murky = met.find((stop) => stop.hour.vis !== null && stop.hour.vis < 1);
+  if (murky) flags.push(`Visibility under a mile is forecast around ${murky.town}.`);
+  return flags;
+}

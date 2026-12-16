@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { SnowGrid } from "./SnowGrid";
 import { track } from "../analytics";
 import { WX_LABEL, dayKey, hourLabel, snowAmount, weekday, when } from "../conditions";
 import type { Hour } from "../types";
@@ -78,6 +79,8 @@ interface Props {
   start?: string;
   /** Towns on the route on screen, listed first. */
   onRoute: string[];
+  /** Where each town is, for the grid that lists them north to south. */
+  places: Record<string, { lat: number }>;
   impact: { day: number; level: string }[];
   now: number;
 }
@@ -336,7 +339,7 @@ function Chart({ hours, town }: { hours: Hour[]; town: string }) {
   );
 }
 
-export function Outlook({ towns, start = HOME, onRoute, impact, now }: Props) {
+export function Outlook({ towns, start = HOME, onRoute, places, impact, now }: Props) {
   const names = Object.keys(towns);
   const [picked, setPicked] = useState(start);
   const town = towns[picked] ? picked : towns[HOME] ? HOME : names[0]!;
@@ -381,6 +384,19 @@ export function Outlook({ towns, start = HOME, onRoute, impact, now }: Props) {
       {town === HOME && impact.length > 0 && <Impact impact={impact} />}
       <Stats hours={hours} now={now} />
       <Chart hours={hours} town={town} />
+      {names.length > 1 && (
+        <SnowGrid
+          towns={towns}
+          places={places}
+          onRoute={onRoute}
+          picked={town}
+          onPick={(name) => {
+            setPicked(name);
+            track("forecast_town", { town: name, from: "grid" });
+          }}
+          now={now}
+        />
+      )}
     </section>
   );
 }

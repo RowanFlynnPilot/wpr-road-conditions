@@ -13,8 +13,10 @@ import {
   inEffect,
   isUrgent,
   weekday,
+  when,
 } from "../conditions";
-import { TRIP_MPH, planTrip, tripFromHash, tripHash, tripTowns, type TripLeg } from "../trip";
+import { TRIP_MPH, departures, isWet, planTrip, tripFlags, tripFromHash, tripHash, tripTowns, turningPoint, type TripLeg } from "../trip";
+import { SNOW_STEPS, snowStep } from "./SnowGrid";
 import type { Conditions, Hour } from "../types";
 import { WxIcon } from "./icons";
 
@@ -135,6 +137,15 @@ export function TripPlanner({ data, towns, origin: home, now, suggested, mapped,
     track("trip_plan", { changed: what });
   };
 
+  // The same drive for each of the next 24 departure hours, by forecast weather alone.
+  const hasTrip = trip !== null;
+  const leaving = useMemo(
+    () => (hasTrip ? departures(data.areas, towns, origin, destination, [Math.floor(now / 1000), ...Array.from({ length: 24 }, (_, i) => thisHour + (i + 1) * 3600)]) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data.areas, towns, origin, destination, thisHour, hasTrip],
+  );
+  const turn = turningPoint(leaving);
+  const flags = trip ? tripFlags(trip, origin) : [];
   const urgent = trip?.events.filter(isUrgent) ?? [];
   const closedNow = trip?.events.filter((e) => e.planned && e.fullClosure && inEffect(e, now)) ?? [];
   const snowy = trip?.legs.filter((leg) => leg.weather && (leg.weather.snow >= 0.05 || leg.weather.wx === "snow")).map((leg) => leg.to) ?? [];
@@ -220,6 +231,44 @@ export function TripPlanner({ data, towns, origin: home, now, suggested, mapped,
                 </li>
               ))}
             </ul>
+          )}
+          {flags.length > 0 && (
+            <ul className="trip__flags">
+              {flags.map((flag) => (
+                <li key={flag}>{flag}</li>
+              ))}
+            </ul>
+          )}
+          {turn && (
+            <div className="leave">
+              <p className="leave__title">
+                <strong>
+                  {turn.kind === "arrives"
+                    ? `Snow reaches this drive for anyone leaving from about ${when(turn.at.leave, now).replace(/\.$/, "")}.`
+                    : `The forecast is dry for this drive if you leave from about ${when(turn.at.leave, now).replace(/\.$/, "")}.`}
+                </strong>{" "}
+                Weather only: roads can stay bad after the snow stops.
+              </p>
+              <div className="leave__strip" role="group" aria-label="Forecast snow on this drive, by the hour you leave">
+                {leaving.map((d) => (
+                  <button
+                    key={d.ahead}
+                    type="button"
+                    className={d.ahead === ahead ? "leave__cell leave__cell--on" : "leave__cell"}
+                    aria-pressed={d.ahead === ahead}
+                    style={!d.known ? undefined : d.ice ? { background: "#b26a00" } : isWet(d) ? { background: SNOW_STEPS[snowStep(d.snow)]!.color } : undefined}
+                    title={`Leave ${d.ahead === 0 ? "now" : when(d.leave, now)}: ${!d.known ? "beyond the forecast" : d.ice ? "ice possible" : isWet(d) ? `snow, up to ${d.snow < 0.1 ? "under 0.1" : d.snow.toFixed(1)}″ an hour` : "no snow forecast"}`}
+                    aria-label={`Leave ${d.ahead === 0 ? "now" : when(d.leave, now)}: ${!d.known ? "beyond the forecast" : d.ice ? "ice possible" : isWet(d) ? "snow on the drive" : "no snow forecast"}`}
+                    onClick={() => (setAhead(d.ahead), changed("leaving_strip"))}
+                  />
+                ))}
+              </div>
+              <p className="leave__axis" aria-hidden="true">
+                <span>Leave now</span>
+                <span>{leaving.length > 12 && when(leaving[12]!.leave, now)}</span>
+                <span>{when(leaving.at(-1)!.leave, now)}</span>
+              </p>
+            </div>
           )}
           <details className="trip__fold" open={steps} onToggle={(event) => setSteps(event.currentTarget.open)}>
             <summary>The drive, town by town</summary>

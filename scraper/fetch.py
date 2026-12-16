@@ -26,6 +26,7 @@ TIMEOUT = 30
 
 
 IEM_RWIS = "https://mesonet.agron.iastate.edu/api/1/currents.json?network=WI_RWIS"
+IEM_LSR = "https://mesonet.agron.iastate.edu/geojson/lsr.geojson"
 WSSI = "https://mapservices.weather.noaa.gov/vector/rest/services/outlooks/wpc_wssi/MapServer"
 
 
@@ -100,6 +101,7 @@ def fetch_extras(key: dict) -> dict:
         "signs": optional("message signs", lambda: get(f"{WI511}/v2/get/messagesigns", key)),
         "streams": optional("camera video streams", fetch_streams),
         "travel": optional("travel times", lambda: fetch_list(TRAVEL_LIST)),
+        "snow": optional("snowfall reports", lambda: get(IEM_LSR, {"states": "WI", "hours": 48})),
         "notices": optional("511WI alerts", lambda: get(f"{WI511}/v2/get/alerts", key)),
         "wssi": wssi if all(wssi.values()) else None,
         # The last run's own output, for "worse than an hour ago". Missing on a first run.

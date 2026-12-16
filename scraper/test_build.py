@@ -379,6 +379,15 @@ def test_station_far_from_the_other_readings_is_dropped():
     assert len(build_module.build_stations({"data": raw["data"][2:]}, sample.NOW)) == 2
 
 
+def test_snow_reports_keep_the_latest_measured_snow_near_the_routes(full):
+    reports = full["snowReports"]
+    assert [(r["place"], r["inches"], r["source"]) for r in reports] == [
+        ("Merrill", 6.2, "CoCoRaHS"), ("2 N Wausau", 4.5, "Trained Spotter"),
+    ]
+    assert reports[0]["at"] == sample.NOW - 7200
+    assert build(sample.WINTER, sample.EVENTS, sample.CAMERAS, sample.NWS, now=sample.NOW)["snowReports"] == []
+
+
 def test_stations_keep_only_fresh_ones_near_coverage(full):
     by_id = {s["id"]: s for s in full["stations"]}
     assert set(by_id) == {"WI117", "WI058"}  # Theresa is far away, Lake DuBay is a day old
@@ -557,3 +566,19 @@ def test_rehearsals_turn_a_normal_pull_into_a_storm_and_an_off_season():
     assert all(area["strip"] is None or area["strip"]["spans"] == [] for area in quiet["areas"])
 
     assert json.dumps(published) == before  # the input is left alone
+
+
+def test_history_keeps_a_day_thinned_to_half_hours_after_two():
+    now = 1_800_000_000
+    runs = [{"t": now - age, "areas": {"north": [1, 5.0]}, "segments": {"4": 1}} for age in range(600, 26 * 3600, 600)]
+    history = build_module.build_history({"history": runs}, [], now, [])
+    ages = [now - entry["t"] for entry in history[:-1]]
+    assert max(ages) <= 24 * 3600
+    recent = [entry for entry in history[:-1] if now - entry["t"] <= 2 * 3600]
+    older = [entry for entry in history[:-1] if now - entry["t"] > 2 * 3600]
+    assert len(recent) == 12 and all(entry["areas"] for entry in recent)
+    assert 42 <= len(older) <= 45 and all(entry["areas"] == {} and entry["segments"] for entry in older)
+    assert ages == sorted(ages, reverse=True)
+    # A second pass over its own output drops nothing more within the day.
+    again = build_module.build_history({"history": history[:-1]}, [], now, [])
+    assert len(again) == len(history)
