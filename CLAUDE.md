@@ -291,6 +291,10 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   (`digital.weather.gov/ndfd/wms`, layer `ndfd.conus.totalsnowamt`, needs a `vtit` time) draws, but
   publishes no legend (GetLegendGraphic answers 501), so the colors could not be labeled in inches.
 - New analytics events: `replay_play`, `replay_scrub`, `forecast_town`.
+- On phones the snow grid opens on the route's towns, the charted town and Wausau
+  (`SnowGrid.shortList`), with "Show all 23 towns". The replay counts the trip's stretches while a
+  trip is on the map. `conditions.when` says "midnight tonight" or "midnight Thursday night", never
+  "midnight Thursday". The replay's miles are whole stretches, so a trip's can exceed its length.
 
 ## Still to decide
 

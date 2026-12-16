@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { dayKey, hourLabel, snowAmount, snowShort, weekday, when } from "../conditions";
 import type { Hour } from "../types";
 
@@ -43,16 +44,32 @@ export function snowSentence(town: string, hours: Hour[], nowMs: number): string
   );
 }
 
+const SHORT = 7;
+
+/**
+ * The towns a phone shows first: the route on screen, the town charted above and Wausau. With no
+ * route (the county, the region), an even spread from north to south instead. `every` is in order.
+ */
+export function shortList(every: string[], onRoute: string[], picked: string): string[] {
+  const keep = new Set([...onRoute, picked, "Wausau"].filter((name) => every.includes(name)));
+  if (keep.size < 4) {
+    for (let i = 0; i < SHORT; i++) keep.add(every[Math.round((i * (every.length - 1)) / (SHORT - 1))]!);
+  }
+  return every.filter((name) => keep.has(name));
+}
+
 /**
  * Every town's hourly snowfall on one grid, north to south, so a reader can see where a
  * storm arrives first, when it peaks and when it clears. Shown only when some town has snow coming.
  */
 export function SnowGrid({ towns, places, onRoute, picked, onPick, now }: Props) {
-  const names = Object.keys(towns).sort((a, b) => (places[b]?.lat ?? 0) - (places[a]?.lat ?? 0) || a.localeCompare(b));
-  const axis = towns[picked] ?? towns[names[0] ?? ""] ?? [];
-  const anySnow = names.some((name) => towns[name]!.some((h) => h.snow >= 0.05 || h.ice > 0));
+  const [all, setAll] = useState(() => !window.matchMedia("(max-width: 699px)").matches);
+  const every = Object.keys(towns).sort((a, b) => (places[b]?.lat ?? 0) - (places[a]?.lat ?? 0) || a.localeCompare(b));
+  const names = all ? every : shortList(every, onRoute, picked);
+  const axis = towns[picked] ?? towns[every[0] ?? ""] ?? [];
+  const anySnow = every.some((name) => towns[name]!.some((h) => h.snow >= 0.05 || h.ice > 0));
   if (!anySnow || axis.length === 0) return null;
-  const anyIce = names.some((name) => towns[name]!.some((h) => h.ice > 0));
+  const anyIce = every.some((name) => towns[name]!.some((h) => h.ice > 0));
   const columns = { gridTemplateColumns: `var(--snowgrid-name) repeat(${axis.length}, minmax(0, 1fr)) var(--snowgrid-total)` };
   const midnight = (unix: number) => Number(HOUR_OF_DAY.format(unix * 1000)) === 0;
   const ticked = (unix: number) => Number(HOUR_OF_DAY.format(unix * 1000)) % 6 === 0;
@@ -61,7 +78,9 @@ export function SnowGrid({ towns, places, onRoute, picked, onPick, now }: Props)
     <div className="snowgrid">
       <div className="snowgrid__head">
         <h3>When the snow reaches each town</h3>
-        <p>Towns north to south · each square is one hour</p>
+        <p>
+          {names.length < every.length ? "This route's towns" : "Towns"} north to south · each square is one hour
+        </p>
       </div>
       <div className="snowgrid__axis" style={columns} aria-hidden="true">
         <span />
@@ -121,6 +140,11 @@ export function SnowGrid({ towns, places, onRoute, picked, onPick, now }: Props)
           );
         })}
       </ul>
+      {(names.length < every.length || (all && window.matchMedia("(max-width: 699px)").matches)) && (
+        <button type="button" className="snowgrid__more" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? "Show fewer towns" : `Show all ${every.length} towns`}
+        </button>
+      )}
       <p className="snowgrid__key">
         {SNOW_STEPS.map((step) => (
           <span key={step.label}>

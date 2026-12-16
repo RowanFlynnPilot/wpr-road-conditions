@@ -2768,6 +2768,29 @@ button {
   color: var(--slate);
 }
 
+/* A scale in one legend entry: its swatches run on one line and wrap together. */
+.legend li.legend__scale {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.legend__scale > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.snowgrid__more {
+  margin-top: 10px;
+  padding: 7px 14px;
+  border: 1px solid var(--teal-dark);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--teal-dark);
+  font: 700 0.8rem var(--sans);
+  cursor: pointer;
+}
+
 .swatch--county {
   width: 16px;
   height: 12px;

@@ -16,14 +16,14 @@ export interface Frame {
 const MIN_SPAN_SECONDS = 2 * 3600;
 
 /**
- * The runs of the last day as frames for one area, oldest first, or null when a replay would
+ * The runs of the last day as frames for the stretches counted (an area's, or a trip's), oldest first, or null when a replay would
  * show nothing: too little history, or every highway in the region normal the whole time.
  */
-export function frames(history: Conditions["history"], segments: Segment[], areaId: string): Frame[] | null {
+export function frames(history: Conditions["history"], segments: Segment[], counted: (segment: Segment) => boolean): Frame[] | null {
   const runs = (history ?? []).filter((entry) => entry.segments && Object.keys(entry.segments).length > 0);
   if (runs.length < 4 || runs.at(-1)!.t - runs[0]!.t < MIN_SPAN_SECONDS) return null;
   if (!runs.some((entry) => Object.values(entry.segments!).some((rank) => rank > 0))) return null;
-  const mine = segments.filter((segment) => segment.areas.includes(areaId));
+  const mine = segments.filter(counted);
   return runs.map((entry) => {
     const miles: Record<Condition, number> = { Normal: 0, "Partially Covered": 0, "Completely Covered": 0, "Travel Not Advised": 0, "No Report": 0 };
     for (const segment of mine) miles[conditionOf(entry.segments![String(segment.id)])] += segment.miles;

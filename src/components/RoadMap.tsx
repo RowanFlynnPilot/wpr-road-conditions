@@ -361,6 +361,13 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
   const tripKey = trip ? trip.ids.join() : "";
   const tripIds = useMemo(() => (tripKey ? new Set(tripKey.split(",").map(Number)) : null), [tripKey]);
   const lit = (segment: { id: number; areas: string[] }) => (tripIds ? tripIds.has(segment.id) : inArea(segment));
+  // The last day of reports for what is lit, and the run the map is showing (null: now).
+  const past = useMemo(
+    () => frames(data.history, data.segments, (segment) => (tripIds ? tripIds.has(segment.id) : segment.areas.includes(areaId))),
+    [data.history, data.segments, areaId, tripIds],
+  );
+  const [replayAt, setReplayAt] = useState<number | null>(null);
+  const replay = past && replayAt !== null ? nearest(past, replayAt) : null;
   const partly = (segment: Segment) => !tripIds && inArea(segment) && Boolean(segment.parts?.[areaId]);
   // Only the lit geometry: a refresh that changes nothing must not move the map.
   const areaPoints = useMemo(
@@ -369,9 +376,6 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
     [areaId, tripKey, data.segments.length],
   );
   // The last day of reports for the area on screen, and the run the map is showing (null: now).
-  const past = useMemo(() => frames(data.history, data.segments, areaId), [data.history, data.segments, areaId]);
-  const [replayAt, setReplayAt] = useState<number | null>(null);
-  const replay = past && replayAt !== null ? nearest(past, replayAt) : null;
   // Draw the worst conditions last so they sit on top where segments overlap.
   const segments = useMemo(
     () =>
@@ -749,14 +753,17 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
             Snow measured, last 2 days
           </li>
         )}
-        {layers.impact &&
-          available.impact &&
-          IMPACT_KEY.map((item, index) => (
-            <li key={item.label}>
-              <span className="swatch swatch--county" style={{ background: item.color }} />
-              {index === 0 ? "Storm impact, next 3 days: winter weather area" : item.label}
-            </li>
-          ))}
+        {layers.impact && available.impact && (
+          <li className="legend__scale">
+            Storm impact, next 3 days:
+            {IMPACT_KEY.map((item) => (
+              <span key={item.label}>
+                <span className="swatch swatch--county" style={{ background: item.color }} />
+                {item.label}
+              </span>
+            ))}
+          </li>
+        )}
         {tiersShown.map((tier) => (
           <li key={tier}>
             <span className="swatch swatch--county" style={{ background: ALERT_FILL[tier].color, opacity: ALERT_FILL[tier].opacity * 2.4 }} />

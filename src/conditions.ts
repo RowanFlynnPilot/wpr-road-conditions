@@ -102,7 +102,12 @@ export const dayKey = (unix: number) => DAY_KEY.format(unix * 1000);
 /** "6 p.m." today, "6 a.m. Wednesday" otherwise. */
 export function when(unix: number, nowMs: number): string {
   const sameDay = dayKey(unix) === dayKey(nowMs / 1000);
-  return sameDay ? hourLabel(unix) : `${hourLabel(unix)} ${weekday(unix)}`;
+  if (sameDay) return hourLabel(unix);
+  // "Midnight Thursday" can be read as either end of Thursday: name the night it ends instead.
+  if (hourLabel(unix) === "midnight") {
+    return dayKey(unix - 3600) === dayKey(nowMs / 1000) ? "midnight tonight" : `midnight ${weekday(unix - 3600)} night`;
+  }
+  return `${hourLabel(unix)} ${weekday(unix)}`;
 }
 
 /** To the minute: "3:40 p.m." today, "3:40 p.m. Tuesday" otherwise. */
