@@ -1,0 +1,125 @@
+// The cards from another town. The published data is centered on Wausau: its routes run
+// out of Wausau. A reader who starts somewhere else gets the same kind of card for each
+// place they can sensibly drive to over those routes, built here from the route data.
+import { CONDITION_ORDER, inEffect } from "./conditions";
+import { MAX_DETOUR, planTrip, townSlug, tripTowns } from "./trip";
+import type { Area, Condition, Conditions } from "./types";
+
+export const HOME_TOWN = "Wausau";
+/** A trip this short sits with the nearby towns; a longer one with the long trips. */
+const NEAR_MILES = 60;
+
+export { MAX_DETOUR };
+
+/** Every town a reader can start from. */
+export const originTowns = (data: Conditions) => tripTowns(data.areas);
+
+/** Where the cards lead: Wausau and the far end of every route. */
+function destinations(areas: Area[]): string[] {
+  const ends = areas.flatMap((area) => (area.strip ? [area.strip.stops.at(-1)!.name] : []));
+  return [...new Set([HOME_TOWN, ...ends])];
+}
+
+const POINTS = ["North", "Northeast", "East", "Southeast", "South", "Southwest", "West", "Northwest"];
+function heading(from: { lat: number; lon: number }, to: { lat: number; lon: number }): string {
+  const east = (to.lon - from.lon) * Math.cos((from.lat * Math.PI) / 180);
+  const degrees = (Math.atan2(east, to.lat - from.lat) * 180) / Math.PI;
+  return POINTS[Math.round(((degrees + 360) % 360) / 45) % 8]!;
+}
+
+export const tripAreaId = (from: string, to: string) => `from:${townSlug(from)}:${townSlug(to)}`;
+
+/** The starting town named in a card's id ("from:marshfield:green-bay"), or null for a Wausau route. */
+export function originOfId(id: string, towns: string[]): string | null {
+  const match = /^from:([a-z0-9-]+):[a-z0-9-]+$/.exec(id);
+  return (match && towns.find((name) => townSlug(name) === match[1])) || null;
+}
+
+/**
+ * The same data seen from another town: the county and region cards stay, and the route
+ * cards become one per destination. Every stretch, event, camera, sign and alert on a
+ * trip is tagged with that trip's id, so the rest of the page treats it as any other area.
+ */
+export function withOrigin(data: Conditions, origin: string): Conditions {
+  if (origin === HOME_TOWN || !originTowns(data).includes(origin)) return data;
+  const routes = data.areas.filter((area) => area.strip);
+  const stopOf = new Map(routes.flatMap((area) => area.strip!.stops.map((stop) => [stop.name, stop] as const)));
+  const updatedOf = new Map(data.segments.map((segment) => [segment.id, segment.updated]));
+  const nowMs = data.generatedAt * 1000;
+  const tags = { segments: new Map<number, string[]>(), events: new Map<number, string[]>(), cameras: new Map<number, string[]>() };
+  const tag = (map: Map<number, string[]>, key: number, id: string) => map.set(key, [...(map.get(key) ?? []), id]);
+  const viaRoutes = new Map<string, Set<string>>(); // trip id -> the Wausau routes it runs over
+
+  const trips = destinations(data.areas)
+    .filter((name) => name !== origin)
+    .flatMap((name) => planTrip(routes, data.events, {}, origin, name, data.generatedAt) ?? [])
+    .sort((a, b) => a.miles - b.miles)
+    .map((trip): Area => {
+      const destination = trip.legs.at(-1)!.to;
+      const id = tripAreaId(origin, destination);
+      const miles = Object.fromEntries(CONDITION_ORDER.map((c) => [c, 0])) as Record<Condition, number>;
+      const spans: NonNullable<Area["strip"]>["spans"] = [];
+      const marks: NonNullable<Area["strip"]>["marks"] = [];
+      const stops = [{ ...stopOf.get(origin)!, at: 0 }];
+      let driven = 0;
+      for (const leg of trip.legs) {
+        const lo = driven / trip.miles;
+        const share = leg.miles / trip.miles;
+        for (const span of leg.spans) {
+          const last = spans.at(-1);
+          // A stretch that straddles a town comes back in the next leg: it is one stretch.
+          if (last && last.id === span.id) last.to = lo + span.to * share;
+          else spans.push({ id: span.id, from: lo + span.from * share, to: lo + span.to * share, condition: span.condition });
+          miles[span.condition] += (span.to - span.from) * leg.miles;
+          if (!tags.segments.get(span.id)?.includes(id)) tag(tags.segments, span.id, id);
+        }
+        for (const mark of leg.marks) {
+          // A camera or event sitting exactly on a town belongs to both legs; show it once.
+          if (marks.some((seen) => seen.kind === mark.kind && seen.id === mark.id)) continue;
+          marks.push({ ...mark, at: lo + mark.at * share });
+          tag(mark.kind === "event" ? tags.events : tags.cameras, mark.id, id);
+        }
+        driven += leg.miles;
+        stops.push({ ...stopOf.get(leg.to)!, at: driven / trip.miles });
+        viaRoutes.set(id, (viaRoutes.get(id) ?? new Set()).add(leg.area.id));
+      }
+      const highways = [...new Set(trip.legs.flatMap((leg) => leg.area.via.split(" · ")))];
+      const full = trip.events.filter((event) => event.fullClosure);
+      const updated = spans.map((span) => updatedOf.get(span.id) ?? 0);
+      return {
+        id,
+        group: trip.miles < NEAR_MILES ? "near" : "far",
+        label: `${heading(stopOf.get(origin)!, stopOf.get(destination)!)} to ${destination}`,
+        via: highways.slice(0, 3).join(" · "),
+        worst: trip.worst,
+        miles: Object.fromEntries(CONDITION_ORDER.map((c) => [c, Math.round(miles[c] * 10) / 10])) as Record<Condition, number>,
+        updated: updated.length ? Math.max(...updated) : null,
+        closureCount: full.filter((event) => !event.planned).length,
+        closedNowCount: full.filter((event) => event.planned && inEffect(event, nowMs)).length,
+        scheduledClosureCount: full.filter((event) => event.planned && !inEffect(event, nowMs)).length,
+        incidentCount: trip.events.filter((event) => event.type === "accidentsAndIncidents" && !event.fullClosure).length,
+        alertCount: 0, // filled in below, once the alerts are tagged
+        strip: { stops, spans, marks },
+        trend: null,
+        nearbyCameras: [],
+      };
+    });
+
+  // Alerts and message signs are known per Wausau route, not per stretch: a trip takes those of the routes it uses.
+  const fromRoutes = (areas: string[]) => trips.filter((trip) => areas.some((id) => viaRoutes.get(trip.id)?.has(id))).map((trip) => trip.id);
+  const base = (areas: string[]) => areas.filter((id) => !data.areas.some((area) => area.id === id && area.strip));
+  const alerts = data.alerts.map((alert) => ({ ...alert, areas: [...base(alert.areas), ...fromRoutes(alert.areas)] }));
+  for (const trip of trips) trip.alertCount = alerts.filter((alert) => alert.areas.includes(trip.id)).length;
+  const retag = <T extends { id: number; areas: string[] }>(items: T[], map: Map<number, string[]>) =>
+    items.map((item) => ({ ...item, areas: [...base(item.areas), ...(map.get(item.id) ?? [])] }));
+
+  return {
+    ...data,
+    areas: [...data.areas.filter((area) => !area.strip), ...trips],
+    segments: retag(data.segments, tags.segments),
+    events: retag(data.events, tags.events),
+    cameras: retag(data.cameras, tags.cameras),
+    alerts,
+    signs: data.signs.map((sign) => ({ ...sign, areas: [...base(sign.areas), ...fromRoutes(sign.areas)] })),
+  };
+}

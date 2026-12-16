@@ -215,6 +215,22 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
 - The fetch warns on a storm-index level not in `config.WSSI_LEVELS` and when 511 alerts arrive but
   none pass the region filter.
 
+## Starting town
+
+- The published data is centered on Wausau. A reader can pick any of the 23 route towns as their
+  start ("Starting from", `localStorage` key `wpr-road-conditions:origin`). `src/origin.ts`
+  (`withOrigin`) then re-cuts the data in the browser: the county and region cards stay, and each
+  route card becomes a trip from that town to Wausau or a route's far end, built by `planTrip` and
+  given an area id like `from:marshfield:green-bay` (also the link). Stretches, events, cameras,
+  alerts and signs are re-tagged with those ids, so the map, strip, lists and hero map need no
+  special case. The headline and the `?card` summary stay on the published (Wausau) data.
+- A trip more than 1.35 times the straight line (`trip.MAX_DETOUR`) is not offered: the routes all
+  meet at Wausau, so Marshfield to Wisconsin Rapids would be shown by way of Wausau. Routing over
+  511's own stretch shapes was tried and rejected: they do not join into a network (gaps at
+  junctions; joining by nearness invents turns), so it gave 56 miles for Wausau to Antigo.
+- Cards show a `RouteThumb`: the trip's real highway shapes in condition colors, ring at the start,
+  dot at the end. It draws whole stretches, so a stretch that runs past a town overshoots a little.
+
 ## Still to decide
 
 - The page posts its height to the parent (`{source: "wpr-road-conditions", height}`); `public/embed.js`

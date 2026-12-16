@@ -14,7 +14,7 @@ export function MiniStrip({ strip }: { strip: StripData }) {
       <span className="strip__track">
         {spans.map((span) => (
           <span
-            key={span.id}
+            key={`${span.id}@${span.from}`}
             className="strip__span"
             style={{
               left: pct(span.from),
@@ -95,7 +95,7 @@ export function RouteStrip({ strip, events, cameras, now, onCamera }: Props) {
       <div className="strip__track" role="img" aria-label="Road conditions along the route, in travel order">
         {spans.map((span) => (
           <span
-            key={span.id}
+            key={`${span.id}@${span.from}`}
             className="strip__span"
             style={{
               left: pct(span.from),

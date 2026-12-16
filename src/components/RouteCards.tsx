@@ -1,10 +1,16 @@
 import { CONDITION_COLOR, CONDITION_ORDER, CONDITION_TEXT, REGION_ID, snowAhead, snowShort } from "../conditions";
-import type { Area, Hour } from "../types";
+import { driveTime, routeMiles } from "../trip";
+import type { Area, Hour, Segment } from "../types";
 import { SnowflakeIcon } from "./icons";
-import { MiniStrip } from "./Strip";
+import { RouteThumb } from "./RouteThumb";
 
 interface Props {
   areas: Area[];
+  segments: Segment[];
+  /** The town the reader starts from, and every town they could pick instead. */
+  origin: string;
+  towns: string[];
+  onOrigin: (name: string) => void;
   selected: string;
   onSelect: (id: string) => void;
   /** The card under the pointer or keyboard focus, so the map can preview it. */
@@ -30,20 +36,6 @@ export function problems(area: Area): string[] {
   if (area.scheduledClosureCount > 0) parts.push(`${area.scheduledClosureCount} scheduled`);
   if (area.alertCount > 0) parts.push("weather alert");
   return parts;
-}
-
-/** Proportional bar for the county, which has no single line of travel. */
-function MilesBar({ area }: { area: Area }) {
-  const total = CONDITION_ORDER.reduce((sum, c) => sum + area.miles[c], 0);
-  return (
-    <span className="strip strip--mini" aria-hidden="true">
-      <span className="strip__track strip__track--flex">
-        {CONDITION_ORDER.filter((c) => area.miles[c] > 0).map((c) => (
-          <span key={c} style={{ width: `${(area.miles[c] / total) * 100}%`, background: CONDITION_COLOR[c] }} />
-        ))}
-      </span>
-    </span>
-  );
 }
 
 /** The most snow in the next 24 hours: along a route, or in Wausau for the county. Ten counties share no one forecast. */
@@ -102,12 +94,28 @@ const GROUPS: { id: Area["group"]; title: string }[] = [
   { id: "far", title: "Longer trips" },
 ];
 
-export function RouteCards({ areas, selected, onSelect, onHover, onShowMap, onShowDetail, outlook }: Props) {
+export function RouteCards(props: Props) {
+  const { areas, segments, origin, towns, onOrigin, selected, onSelect, onHover, onShowMap, onShowDetail, outlook } = props;
   // Cards rise in page order, across the groups.
   const order = new Map(GROUPS.flatMap((g) => areas.filter((a) => a.group === g.id)).map((a, index) => [a.id, index]));
   return (
     <section aria-labelledby="routes-title" className="section routes-section">
-      <h2 id="routes-title">Where are you headed?</h2>
+      <div className="routes-head">
+        <h2 id="routes-title">Where are you headed?</h2>
+        {towns.length > 1 && (
+          <label className="origin">
+            Starting from
+            <select value={origin} onChange={(event) => onOrigin(event.target.value)}>
+              {towns.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {areas.filter((area) => area.strip).length === 0 && (
+        <p className="routes-none">No routes are followed from {origin} right now. The county and regional reports below still apply.</p>
+      )}
       {GROUPS.map((group) => {
         const mine = areas.filter((area) => area.group === group.id);
         if (mine.length === 0) return null;
@@ -121,7 +129,8 @@ export function RouteCards({ areas, selected, onSelect, onHover, onShowMap, onSh
                 const index = order.get(area.id) ?? 0;
                 const active = selected === area.id;
                 const [toward, ...rest] = area.label.split(" to ");
-                const miles = Math.round(CONDITION_ORDER.reduce((sum, c) => sum + area.miles[c], 0));
+                const reported = Math.round(CONDITION_ORDER.reduce((sum, c) => sum + area.miles[c], 0));
+                const drive = Math.round(routeMiles(area));
                 return (
                   <li key={area.id} style={{ animationDelay: `${index * 45}ms` }}>
                     <button
@@ -151,9 +160,15 @@ export function RouteCards({ areas, selected, onSelect, onHover, onShowMap, onSh
                         ) : (
                           area.label
                         )}
-                        {area.strip && miles > 0 && <span className="route__miles">{miles} mi</span>}
                       </span>
-                      {area.strip ? <MiniStrip strip={area.strip} /> : <MilesBar area={area} />}
+                      <span className="route__meta">
+                        {area.strip
+                          ? `${drive} mi · ${driveTime(drive)}`
+                          : reported > 0
+                            ? `${reported.toLocaleString("en-US")} highway miles reported`
+                            : "No report"}
+                      </span>
+                      <RouteThumb area={area} segments={segments} />
                       <Report area={area} outlook={outlook} active={active} />
                       {area.trend && (
                         <span className={`trend trend--${area.trend}`}>

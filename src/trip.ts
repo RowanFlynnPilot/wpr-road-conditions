@@ -10,15 +10,29 @@ import type { Area, Condition, Hour, RoadEvent } from "./types";
  * of a route, so Rhinelander came out 64% long.
  */
 const ROAD_FACTOR = 1.1;
+/** A covered trip may be this much longer than the straight line between its towns, and no more. */
+export const MAX_DETOUR = 1.35;
+/** Road miles along a route, town to town. */
+export const routeMiles = (area: Area) => {
+  const stops = area.strip?.stops ?? [];
+  return stops.slice(1).reduce((sum, stop, index) => sum + miles(stops[index]!, stop), 0);
+};
+/** "45 min", "1 hr 35 min": a drive at highway speed, to the nearest five minutes. */
+export function driveTime(roadMiles: number): string {
+  const minutes = Math.max(5, Math.round(((roadMiles / TRIP_MPH) * 60) / 5) * 5);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h === 0 ? `${m} min` : m === 0 ? `${h} hr` : `${h} hr ${m} min`;
+}
 /** A plain highway average; the page says to allow more in snow. */
 export const TRIP_MPH = 58;
 
-const miles = (a: { lat: number; lon: number }, b: { lat: number; lon: number }) => {
+function miles(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
   const rad = Math.PI / 180;
   const x = (b.lon - a.lon) * rad * Math.cos(((a.lat + b.lat) / 2) * rad);
   const y = (b.lat - a.lat) * rad;
   return Math.hypot(x, y) * 3958.8 * ROAD_FACTOR;
-};
+}
 
 interface Edge {
   from: string;
@@ -39,7 +53,9 @@ export interface TripLeg {
   leave: number;
   arrive: number;
   /** Reported conditions in driving order, as fractions of the leg. */
-  spans: { from: number; to: number; condition: Condition }[];
+  spans: { id: number; from: number; to: number; condition: Condition }[];
+  /** Events and cameras passed, as fractions of the leg in driving order. */
+  marks: { kind: "event" | "camera"; id: number; at: number }[];
   /** The reported stretches this leg drives over, for the map. */
   segmentIds: number[];
   worst: Condition;
@@ -141,6 +157,12 @@ export function planTrip(
   if (from === to) return null;
   const chain = path(areas, from, to);
   if (!chain) return null;
+  // The routes all meet at Wausau, so some pairs of towns are only joined by a long way
+  // round (Marshfield to Wisconsin Rapids by way of Wausau). That is not how anyone drives
+  // it, and 511's data cannot route the direct road, so such a pair has no trip here.
+  const spots = new Map(areas.flatMap((area) => area.strip?.stops.map((stop) => [stop.name, stop] as const) ?? []));
+  const direct = miles(spots.get(from)!, spots.get(to)!);
+  if (chain.reduce((sum, edge) => sum + edge.miles, 0) > direct * MAX_DETOUR) return null;
   const byId = new Map(events.map((event) => [event.id, event]));
   let clock = leave;
   const legs = chain.map((edge): TripLeg => {
@@ -154,9 +176,14 @@ export function planTrip(
       .map((span) => {
         const a = (Math.max(span.from, lo) - lo) / width;
         const b = (Math.min(span.to, hi) - lo) / width;
-        return forward ? { from: a, to: b, condition: span.condition } : { from: 1 - b, to: 1 - a, condition: span.condition };
+        return forward
+          ? { id: span.id, from: a, to: b, condition: span.condition }
+          : { id: span.id, from: 1 - b, to: 1 - a, condition: span.condition };
       })
       .sort((a, b) => a.from - b.from);
+    const marks = strip.marks
+      .filter((mark) => mark.at >= lo && mark.at <= hi)
+      .map((mark) => ({ ...mark, at: forward ? (mark.at - lo) / width : 1 - (mark.at - lo) / width }));
     const onLeg = strip.marks
       .filter((mark) => mark.kind === "event" && mark.at >= lo && mark.at <= hi)
       .flatMap((mark) => byId.get(mark.id) ?? []);
@@ -170,6 +197,7 @@ export function planTrip(
       leave: start,
       arrive: clock,
       spans,
+      marks,
       segmentIds: under.map((span) => span.id),
       worst: worstOf(spans.map((span) => span.condition)),
       events: onLeg,

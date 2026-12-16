@@ -21,6 +21,8 @@ import { WxIcon } from "./icons";
 interface Props {
   data: Conditions;
   towns: Record<string, Hour[]>;
+  /** The town the reader starts from, as picked above the cards. */
+  origin: string;
   now: number;
   /** The far end of the route on screen: a sensible first destination. */
   suggested: string | null;
@@ -79,11 +81,11 @@ function LegBar({ leg }: { leg: TripLeg }) {
 }
 
 /** Pick two towns and a time to leave: the roads between them now, and the weather at each town as you would pass it. */
-export function TripPlanner({ data, towns, now, suggested, mapped, onMap, onLinked }: Props) {
+export function TripPlanner({ data, towns, origin: home, now, suggested, mapped, onMap, onLinked }: Props) {
   const names = useMemo(() => tripTowns(data.areas), [data.areas]);
   // A link to a trip ("#trip=marshfield:green-bay") opens on it.
   const [linked] = useState(() => tripFromHash(window.location.hash, names));
-  const [from, setFrom] = useState(linked?.from ?? "Wausau");
+  const [from, setFrom] = useState(linked?.from ?? home);
   const [to, setTo] = useState<string | null>(linked?.to ?? null);
   const [ahead, setAhead] = useState(0); // hours from now
   const [copied, setCopied] = useState(false);
@@ -182,7 +184,10 @@ export function TripPlanner({ data, towns, now, suggested, mapped, onMap, onLink
       </form>
 
       {!trip ? (
-        <p className="trip__none">No route between those two towns is covered here.</p>
+        <p className="trip__none">
+          There is no direct drive between those two towns on the highways this page follows, so it cannot report on that trip.
+          Try the map above: every reported highway in the ten counties is on it.
+        </p>
       ) : (
         <div className="trip__result" aria-live="polite">
           <p className="trip__summary">

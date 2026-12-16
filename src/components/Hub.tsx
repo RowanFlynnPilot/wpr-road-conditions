@@ -20,20 +20,19 @@ const y = (lat: number) => ((NORTH - lat) * SCALE).toFixed(1);
 /** An SVG path through points given as [lat, lon]. */
 const path = (line: readonly (readonly number[])[]) => line.map(([lat, lon], i) => `${i ? "L" : "M"}${x(lon!)} ${y(lat!)}`).join("");
 
-const WAUSAU = { lat: 44.9591, lon: -89.6301 };
-
-// Where each route's end-town label sits, relative to its dot. A new route gets the default.
+// Where each town's label sits, relative to its dot. A town not listed gets the default.
 const LABELS: Record<string, { dx: number; dy: number; anchor: "start" | "middle" | "end" }> = {
-  north: { dx: 0, dy: -9, anchor: "middle" },
-  rhinelander: { dx: 8, dy: 4, anchor: "start" },
-  antigo: { dx: 8, dy: 4, anchor: "start" },
-  east: { dx: 5, dy: 16, anchor: "end" },
-  "fox-valley": { dx: 5, dy: 16, anchor: "end" },
-  south: { dx: 9, dy: 4, anchor: "start" },
-  rapids: { dx: -8, dy: 4, anchor: "end" },
-  marshfield: { dx: -8, dy: 4, anchor: "end" },
-  west: { dx: -4, dy: 15, anchor: "start" },
-  medford: { dx: 0, dy: -9, anchor: "middle" },
+  Minocqua: { dx: 0, dy: -9, anchor: "middle" },
+  Rhinelander: { dx: 8, dy: 4, anchor: "start" },
+  Antigo: { dx: 8, dy: 4, anchor: "start" },
+  "Green Bay": { dx: 5, dy: 16, anchor: "end" },
+  Appleton: { dx: 5, dy: 16, anchor: "end" },
+  Madison: { dx: 9, dy: 4, anchor: "start" },
+  "Wisconsin Rapids": { dx: -8, dy: 4, anchor: "end" },
+  Marshfield: { dx: -8, dy: 4, anchor: "end" },
+  "Chippewa Falls": { dx: -4, dy: 15, anchor: "start" },
+  Medford: { dx: 0, dy: -9, anchor: "middle" },
+  Wausau: { dx: 8, dy: -27, anchor: "start" },
 };
 const DEFAULT_LABEL = { dx: 8, dy: 4, anchor: "start" as const };
 
@@ -49,12 +48,14 @@ const COUNTY_PATHS = COUNTIES.features.map((feature) => {
 interface Props {
   areas: Area[];
   segments: Segment[];
+  /** The town the reader starts from: marked as home. */
+  origin: string;
   selected: string;
   onSelect: (id: string) => void;
 }
 
 /** The network at a glance: every route out of Wausau on a small map, in its condition colors. */
-export function Hub({ areas, segments, selected, onSelect }: Props) {
+export function Hub({ areas, segments, origin, selected, onSelect }: Props) {
   const routes = useMemo(() => {
     const worstLast = [...segments].sort(
       (a, b) => CONDITION_ORDER.indexOf(b.condition) - CONDITION_ORDER.indexOf(a.condition),
@@ -78,6 +79,8 @@ export function Hub({ areas, segments, selected, onSelect }: Props) {
       });
   }, [areas, segments]);
   if (routes.length === 0) return null;
+  const home = routes.flatMap((route) => route.area.strip!.stops).find((stop) => stop.name === origin);
+  const homeLabel = LABELS[origin] ?? DEFAULT_LABEL;
   // The picked route is drawn last, so it sits on top where routes share a highway.
   const ordered = [...routes].sort((a, b) => Number(a.area.id === selected) - Number(b.area.id === selected));
 
@@ -88,7 +91,7 @@ export function Hub({ areas, segments, selected, onSelect }: Props) {
       ))}
       {ordered.map(({ area, end, start, lines, shape, axis, bare }) => {
         const troubled = area.worst !== "Normal" && area.worst !== "No Report";
-        const label = LABELS[area.id] ?? DEFAULT_LABEL;
+        const label = LABELS[end.name] ?? DEFAULT_LABEL;
         return (
           <g
             key={area.id}
@@ -116,7 +119,7 @@ export function Hub({ areas, segments, selected, onSelect }: Props) {
               lines.map((line) => <path key={line.id} className="hub__span" d={line.d} stroke={line.color} />)
             )}
             {/* A route that does not start in Wausau (US 10 leaves from Stevens Point) marks where it does. */}
-            {start.name !== "Wausau" && <circle className="hub__stop" cx={x(start.lon)} cy={y(start.lat)} r="2.4" />}
+            {start.name !== origin && <circle className="hub__stop" cx={x(start.lon)} cy={y(start.lat)} r="2.4" />}
             <circle className="hub__stop" cx={x(end.lon)} cy={y(end.lat)} r="3.3" />
             <text
               className="hub__label"
@@ -129,10 +132,19 @@ export function Hub({ areas, segments, selected, onSelect }: Props) {
           </g>
         );
       })}
-      <circle className="hub__home" cx={x(WAUSAU.lon)} cy={y(WAUSAU.lat)} r="5" />
-      <text className="hub__label hub__label--home" x={Number(x(WAUSAU.lon)) + 8} y={Number(y(WAUSAU.lat)) - 27} textAnchor="start">
-        Wausau
-      </text>
+      {home && (
+        <>
+          <circle className="hub__home" cx={x(home.lon)} cy={y(home.lat)} r="5" />
+          <text
+            className="hub__label hub__label--home"
+            x={Number(x(home.lon)) + homeLabel.dx}
+            y={Number(y(home.lat)) + homeLabel.dy}
+            textAnchor={homeLabel.anchor}
+          >
+            {origin}
+          </text>
+        </>
+      )}
       {/* A scale, as any map has. */}
       <g className="hub__scale" transform={`translate(12 ${HEIGHT - 12})`}>
         <path d={`M0 -4V0H${(25 * MILE).toFixed(1)}V-4`} />

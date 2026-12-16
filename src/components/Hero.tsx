@@ -58,7 +58,11 @@ function Now({ data, now }: { data: Conditions; now: number }) {
 }
 
 interface Props {
+  /** The data as cut for the reader's starting town. */
   data: Conditions;
+  /** The data as published, from Wausau: the headline is written from this. */
+  base: Conditions;
+  origin: string;
   now: number;
   stale: boolean;
   selected: string;
@@ -104,8 +108,8 @@ function Tally({ data }: { data: Conditions }) {
   );
 }
 
-export function Hero({ data, now, stale, selected, onSelect }: Props) {
-  const v = verdict(data.areas, data.events, data.outlook, now);
+export function Hero({ data, base, origin, now, stale, selected, onSelect }: Props) {
+  const v = verdict(base.areas, base.events, base.outlook, now);
   return (
     <header className={`hero hero--${v.level}`}>
       <div className="hero__main">
@@ -126,8 +130,8 @@ export function Hero({ data, now, stale, selected, onSelect }: Props) {
         )}
       </div>
       <figure className="hub-wrap">
-        <Hub areas={data.areas} segments={data.segments} selected={selected} onSelect={onSelect} />
-        <figcaption>Routes out of Wausau · select one</figcaption>
+        <Hub areas={data.areas} segments={data.segments} origin={origin} selected={selected} onSelect={onSelect} />
+        <figcaption>Routes out of {origin} · select one</figcaption>
       </figure>
       <Now data={data} now={now} />
     </header>

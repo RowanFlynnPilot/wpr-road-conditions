@@ -13,6 +13,8 @@ import { Signs } from "./components/Signs";
 import { SocialCard } from "./components/SocialCard";
 import { SponsorBanner } from "./components/SponsorBanner";
 import { TripPlanner, type TripView } from "./components/TripPlanner";
+import { HOME_TOWN, originTowns, withOrigin } from "./origin";
+import { townSlug } from "./trip";
 import { initAnalytics, track } from "./analytics";
 import type { Conditions } from "./types";
 
@@ -46,6 +48,14 @@ const remembered = () => {
     return "";
   }
 };
+const ORIGIN_KEY = "wpr-road-conditions:origin";
+const rememberedOrigin = () => {
+  try {
+    return localStorage.getItem(ORIGIN_KEY) ?? "";
+  } catch {
+    return "";
+  }
+};
 const remember = (id: string) => {
   try {
     localStorage.setItem(REMEMBER_KEY, id);
@@ -69,7 +79,15 @@ function Skeleton() {
 }
 
 export function App() {
-  const [data, setData] = useState<Conditions | null>(null);
+  const [raw, setData] = useState<Conditions | null>(null);
+  // Where the reader starts from: a town's name, or its slug when it came from a link.
+  const [originWanted, setOriginWanted] = useState(() => /^from:([a-z0-9-]+):/.exec(areaFromHash())?.[1] ?? rememberedOrigin());
+  const origin = useMemo(() => {
+    const towns = raw ? originTowns(raw) : [];
+    return towns.find((name) => name === originWanted || townSlug(name) === originWanted) ?? HOME_TOWN;
+  }, [raw, originWanted]);
+  // The data as the page shows it: from Wausau as published, from anywhere else re-cut into trips.
+  const data = useMemo(() => raw && withOrigin(raw, origin), [raw, origin]);
   const [error, setError] = useState<string | null>(null);
   const [wanted, setWanted] = useState(() => areaFromHash() || remembered());
   // True once a link or the reader has named a route in this visit. Until then a
@@ -99,6 +117,8 @@ export function App() {
     const onHash = () => {
       setWanted(areaFromHash() || remembered());
       if (areaFromHash()) setChosen(true);
+      const from = /^from:([a-z0-9-]+):/.exec(areaFromHash())?.[1];
+      if (from) setOriginWanted(from);
     };
     window.addEventListener("hashchange", onHash);
     return () => {
@@ -142,7 +162,7 @@ export function App() {
       </main>
     );
   }
-  if (!data || !area || !mine) {
+  if (!data || !raw || !area || !mine) {
     return (
       <main className="app">
         <Flag now={now} />
@@ -152,7 +172,7 @@ export function App() {
   }
 
   // A plain screenshot-ready summary for the newsroom's own social posts: add ?card to the address.
-  if (new URLSearchParams(window.location.search).has("card")) return <SocialCard data={data} now={now} />;
+  if (new URLSearchParams(window.location.search).has("card")) return <SocialCard data={raw} now={now} />;
 
   const select = (id: string, from: "card" | "hub" | "map" | "briefing" = "card") => {
     setWanted(id);
@@ -161,6 +181,16 @@ export function App() {
     remember(id);
     history.replaceState(null, "", `#${id}`);
     track("route_select", { area: id, from });
+  };
+  const changeOrigin = (name: string) => {
+    setOriginWanted(name);
+    setTripView(null);
+    try {
+      localStorage.setItem(ORIGIN_KEY, name);
+    } catch {
+      /* storage blocked: the choice lasts for this visit */
+    }
+    track("origin_select", { town: name });
   };
   const scrollTo = (selector: string) =>
     requestAnimationFrame(() => {
@@ -197,7 +227,7 @@ export function App() {
   return (
     <main className="app">
       <Flag now={now} />
-      <Hero data={data} now={now} stale={stale} selected={areaId} onSelect={pick} />
+      <Hero data={data} base={raw} origin={origin} now={now} stale={stale} selected={areaId} onSelect={pick} />
       <nav className="jump" aria-label="On this page">
         {[
           ["Routes", ".routes-section"],
@@ -233,6 +263,10 @@ export function App() {
       <div className="explore">
       <RouteCards
         areas={data.areas}
+        segments={data.segments}
+        origin={origin}
+        towns={originTowns(raw)}
+        onOrigin={changeOrigin}
         selected={areaId}
         onSelect={select}
         onHover={setHoverId}
@@ -283,7 +317,9 @@ export function App() {
       </div>
       {towns && (
         <TripPlanner
-          data={data}
+          key={origin}
+          data={raw}
+          origin={origin}
           towns={towns}
           now={now}
           suggested={area.strip?.stops.at(-1)?.name ?? null}
