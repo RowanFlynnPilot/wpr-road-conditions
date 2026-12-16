@@ -11,6 +11,8 @@ interface Props {
   onHover: (id: string | null) => void;
   /** Phones only: the map sits further down the page. */
   onShowMap: () => void;
+  /** The picked route's detail sits under all the cards. */
+  onShowDetail: () => void;
   /** Wausau's hourly forecast, for the county card. */
   outlook: Hour[] | null;
 }
@@ -61,7 +63,7 @@ function Report({ area, outlook, active }: { area: Area; outlook: Hour[] | null;
   const tag = active && <span className="route__on">On the map</span>;
   if (parts.length === 0 && !snowy) {
     return (
-      <span className="route__detail">
+      <span className="route__detail route__detail--quiet">
         <span>
           {area.worst === "No Report"
             ? "No report from 511"
@@ -100,7 +102,7 @@ const GROUPS: { id: Area["group"]; title: string }[] = [
   { id: "far", title: "Longer trips" },
 ];
 
-export function RouteCards({ areas, selected, onSelect, onHover, onShowMap, outlook }: Props) {
+export function RouteCards({ areas, selected, onSelect, onHover, onShowMap, onShowDetail, outlook }: Props) {
   // Cards rise in page order, across the groups.
   const order = new Map(GROUPS.flatMap((g) => areas.filter((a) => a.group === g.id)).map((a, index) => [a.id, index]));
   return (
@@ -155,9 +157,14 @@ export function RouteCards({ areas, selected, onSelect, onHover, onShowMap, outl
                       <Report area={area} outlook={outlook} active={active} />
                     </button>
                     {active && (
-                      <button type="button" className="route__map" onClick={onShowMap}>
-                        Show on map
-                      </button>
+                      <span className="route__actions">
+                        <button type="button" className="route__go route__go--map" onClick={onShowMap}>
+                          Show on map
+                        </button>
+                        <button type="button" className="route__go" onClick={onShowDetail}>
+                          {area.strip ? "Route detail" : "Full detail"}
+                        </button>
+                      </span>
                     )}
                   </li>
                 );

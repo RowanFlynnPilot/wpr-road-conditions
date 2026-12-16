@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { Alerts } from "./components/Alerts";
 import { Cameras } from "./components/Cameras";
 import { Events } from "./components/Events";
@@ -6,13 +6,15 @@ import { Flag } from "./components/Flag";
 import { Footer } from "./components/Footer";
 import { Hero } from "./components/Hero";
 import { Outlook } from "./components/Outlook";
-import { RoadMap } from "./components/RoadMap";
 import { RouteCards } from "./components/RouteCards";
 import { RouteSheet } from "./components/RouteSheet";
 import { Signs } from "./components/Signs";
 import { SponsorBanner } from "./components/SponsorBanner";
 import { initAnalytics, track } from "./analytics";
 import type { Conditions } from "./types";
+
+// The map library is a third of the page's code; the headline and cards do not wait for it.
+const RoadMap = lazy(() => import("./components/RoadMap").then((module) => ({ default: module.RoadMap })));
 
 const REFRESH_MS = 5 * 60 * 1000;
 const STALE_SECONDS = 30 * 60;
@@ -142,7 +144,8 @@ export function App() {
         const top = target.getBoundingClientRect().top + window.scrollY;
         window.parent.postMessage({ source: "wpr-road-conditions", scrollTo: top }, "*");
       } else {
-        target.scrollIntoView({ behavior: "smooth", block: "start" });
+        const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        target.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
       }
     });
   // From the hero graphic: select, then bring the cards and the map into view.
@@ -171,16 +174,30 @@ export function App() {
         onSelect={select}
         onHover={setHoverId}
         onShowMap={() => scrollTo("#map-title")}
+        onShowDetail={() => scrollTo(".sheet")}
         outlook={data.outlook}
       />
-      <RoadMap
-        data={data}
-        areaId={areaId}
-        hoverId={hoverId}
-        now={now}
-        onCamera={openCamera}
-        onSelect={(id) => select(id, "map")}
-      />
+      <Suspense
+        fallback={
+          <div className="explore__map">
+            <section className="section map-section" aria-busy="true">
+              <div className="section__head">
+                <h2>Map</h2>
+              </div>
+              <div className="map map--loading" />
+            </section>
+          </div>
+        }
+      >
+        <RoadMap
+          data={data}
+          areaId={areaId}
+          hoverId={hoverId}
+          now={now}
+          onCamera={openCamera}
+          onSelect={(id) => select(id, "map")}
+        />
+      </Suspense>
       <RouteSheet
         key={areaId}
         area={area}

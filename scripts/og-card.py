@@ -46,15 +46,17 @@ def font(data: bytes, size: int, weight: float, optical: float | None = None) ->
     return face
 
 
-def spoke(draw: ImageDraw.ImageDraw, start, end, colors):
+def spoke(draw: ImageDraw.ImageDraw, start, end, colors, thin: bool = False):
     """A route: cream casing, then equal runs of each condition color."""
-    draw.line([start, end], fill=CREAM, width=46)
+    casing, line = (30, 16) if thin else (46, 28)
+    half = casing // 2
+    draw.line([start, end], fill=CREAM, width=casing)
     for cap in (start, end):
-        draw.ellipse([cap[0] - 23, cap[1] - 23, cap[0] + 23, cap[1] + 23], fill=CREAM)
+        draw.ellipse([cap[0] - half, cap[1] - half, cap[0] + half, cap[1] + half], fill=CREAM)
     for index, color in enumerate(colors):
         a = [start[i] + (end[i] - start[i]) * index / len(colors) for i in (0, 1)]
         b = [start[i] + (end[i] - start[i]) * (index + 1) / len(colors) for i in (0, 1)]
-        draw.line([tuple(a), tuple(b)], fill=color, width=28)
+        draw.line([tuple(a), tuple(b)], fill=color, width=line)
 
 
 def main() -> None:
@@ -65,6 +67,15 @@ def main() -> None:
     s = lambda v: int(v * scale)
 
     hub = (s(930), s(262))
+    # The five nearby towns first, so the long corridors draw over them at the hub.
+    for end, colors in (
+        ((1030, 110), (GREEN, BLUE)),
+        ((1072, 178), (GREEN, GREEN)),
+        ((772, 150), (BLUE, GREEN)),
+        ((790, 380), (GREEN, GREEN)),
+        ((856, 430), (GREEN, BLUE)),
+    ):
+        spoke(draw, hub, (s(end[0]), s(end[1])), colors, thin=True)
     for end, colors in (
         ((930, 60), (MAGENTA, BLACK, BLACK)),
         ((930, 452), (BLUE, GREEN, GREEN, GREEN)),
@@ -81,8 +92,8 @@ def main() -> None:
     for line, y in (("How are the", 150), ("roads right", 244), ("now?", 338)):
         draw.text((s(66), s(y)), line, font=title, fill=CREAM)
     dek = font(sans, s(25), 400)
-    draw.text((s(70), s(462)), "Conditions, cameras and the snow forecast", font=dek, fill=SOFT)
-    draw.text((s(70), s(496)), "for the highways out of Wausau.", font=dek, fill=SOFT)
+    draw.text((s(70), s(462)), "Conditions, cameras and the snow forecast for", font=dek, fill=SOFT)
+    draw.text((s(70), s(496)), "central Wisconsin and ten routes out of Wausau.", font=dek, fill=SOFT)
 
     # Highway centerline along the foot, as on the page.
     for x in range(0, 1200, 54):

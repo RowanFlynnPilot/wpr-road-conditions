@@ -1,4 +1,5 @@
 import L, { type LatLngBoundsExpression } from "leaflet";
+import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap } from "react-leaflet";
 import {
