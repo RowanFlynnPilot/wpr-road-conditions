@@ -329,6 +329,7 @@ def test_sun_times_for_wausau_in_december():
 def test_strip_orders_stops_and_places_segments(full):
     strip = area(full, "north")["strip"]
     assert [s["name"] for s in strip["stops"]] == ["Wausau", "Merrill", "Tomahawk", "Minocqua"]
+    assert all(44 < s["lat"] < 46.5 and -91 < s["lon"] < -88 for s in strip["stops"])  # the map labels them
     ats = [s["at"] for s in strip["stops"]]
     assert ats[0] == 0 and ats[-1] == 1 and ats == sorted(ats)
     near, far = strip["spans"]

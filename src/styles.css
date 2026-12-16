@@ -683,7 +683,6 @@ button {
 .map-section {
   position: sticky;
   top: 12px;
-  will-change: transform;
 }
 
 /* --- Route cards ----------------------------------------------------------- */
@@ -1421,6 +1420,219 @@ button {
   font-family: var(--sans);
   font-size: 15px;
   font-weight: 800;
+}
+
+/* A crash or closure draws the eye first: a ring that keeps widening. */
+.pin--urgent:not(.pin--key)::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border: 2px solid var(--danger);
+  border-radius: 50%;
+  animation: pulse 1.9s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(2.3);
+    opacity: 0;
+  }
+}
+
+/* A picked route lights up stretch by stretch from its start. */
+.seg-sweep {
+  animation: sweep 0.55s var(--ease) backwards;
+}
+
+@keyframes sweep {
+  from {
+    stroke-opacity: 0;
+    stroke-width: 14;
+  }
+}
+
+/* Town names on the map, with forecast snow when there is any. */
+.town-anchor {
+  overflow: visible;
+}
+
+.map-town {
+  position: absolute;
+  left: 0;
+  bottom: 7px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  background: rgb(255 255 255 / 0.9);
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  color: var(--slate);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  opacity: 0.72;
+}
+
+.map-town--mine {
+  border-color: var(--spruce);
+  color: var(--ink);
+  opacity: 1;
+}
+
+.map-town b {
+  margin: -2px -7px -2px 0;
+  padding: 2px 7px 2px 5px;
+  border-radius: 0 999px 999px 0;
+  background: var(--teal-tint);
+  color: var(--teal-dark);
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.map-town--some b {
+  background: var(--teal-dark);
+  color: #fff;
+}
+
+.map-town--heavy b {
+  background: var(--spruce);
+  color: #fff;
+}
+
+.road-tip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--spruce);
+  color: #fff;
+  font: 600 12px var(--sans);
+  box-shadow: 0 4px 12px -4px rgb(0 0 0 / 0.5);
+}
+
+.road-tip::before {
+  display: none;
+}
+
+.road-tip .swatch {
+  outline: 1px solid rgb(255 255 255 / 0.7);
+}
+
+.peek-tip {
+  padding: 5px;
+  border: 0;
+  border-radius: 8px;
+  box-shadow: 0 6px 20px -6px rgb(0 0 0 / 0.5);
+}
+
+.peek {
+  display: grid;
+  gap: 2px;
+  width: 176px;
+  white-space: normal;
+  font-family: var(--sans);
+}
+
+.peek img {
+  display: block;
+  width: 176px;
+  height: 130px;
+  border-radius: 5px;
+  background: var(--rule-soft);
+  object-fit: cover;
+}
+
+.peek__off {
+  display: grid;
+  place-items: center;
+  height: 60px;
+  border-radius: 5px;
+  background: var(--rule-soft);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.peek__name {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.peek__hint {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* Controls that sit on the map. */
+.map-play,
+.map-full {
+  position: absolute;
+  z-index: 1;
+  padding: 6px 12px;
+  background: var(--paper);
+  border: 1px solid var(--slate);
+  border-radius: 999px;
+  color: var(--ink);
+  font: 600 0.78rem var(--sans);
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 2px 8px -3px rgb(0 0 0 / 0.4);
+}
+
+.map-play {
+  left: 10px;
+  bottom: 26px;
+}
+
+.map-play::before {
+  content: "\25B6";
+  margin-right: 7px;
+  font-size: 0.7em;
+}
+
+.map-play[aria-pressed="true"] {
+  background: var(--spruce);
+  border-color: var(--spruce);
+  color: #fff;
+}
+
+.map-play[aria-pressed="true"]::before {
+  content: "\25A0";
+}
+
+.map-full {
+  top: 10px;
+  right: 10px;
+}
+
+.map-full:hover,
+.map-play:hover {
+  border-color: var(--teal-dark);
+}
+
+.map-frame--full {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: var(--cream, #f6f2e9);
+}
+
+.map-frame--full .map {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
 }
 
 .pin--routine {

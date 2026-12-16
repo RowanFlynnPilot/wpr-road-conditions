@@ -39,7 +39,7 @@ export interface StopForecast {
 
 /** A route straightened into a line from 0 (first stop) to 1 (last). */
 export interface Strip {
-  stops: { name: string; at: number; forecast: StopForecast | null }[];
+  stops: { name: string; lat: number; lon: number; at: number; forecast: StopForecast | null }[];
   spans: { id: number; from: number; to: number; condition: Condition }[];
   marks: { kind: "event" | "camera"; id: number; at: number }[];
 }

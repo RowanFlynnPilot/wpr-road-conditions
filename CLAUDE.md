@@ -175,6 +175,17 @@ buttons (`RouteLinks`). Embedded, the frame never scrolls, so sticky cannot work
 posts `{source: "wpr-road-conditions-host", top, height}` on scroll and `usePinned` in `RoadMap.tsx`
 moves the map with a transform. The iframe-only fallback (Option B) scrolls itself, so sticky works there.
 
+## Map extras
+
+- County outlines: `src/assets/counties.ts`, from the Census Bureau's TIGERweb service, committed.
+- Town plates with 24-hour forecast snow come from each strip stop's `lat`/`lon`/`forecast`.
+  They sit on top of OpenStreetMap's own labels until there is a basemap without labels.
+- Radar loop: IEM serves past frames as layers `nexrad-n0q-900913-m05m` ... `-m55m`. Six frames are
+  loaded only when the reader presses play.
+- Full screen is a fixed overlay (`?map` in the address opens on it). Embedded, the button opens the
+  page itself in a new tab, because an overlay inside the frame would be as tall as the article.
+- Camera pins preview the still on hover; road stretches show name and condition on hover (not on touch).
+
 ## Still to decide
 
 - The page posts its height to the parent (`{source: "wpr-road-conditions", height}`); `public/embed.js`

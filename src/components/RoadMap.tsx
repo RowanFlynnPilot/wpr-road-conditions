@@ -1,7 +1,8 @@
 import L, { type LatLngBoundsExpression } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap } from "react-leaflet";
+import { GeoJSON, MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import { COUNTIES } from "../assets/counties";
 import {
   CONDITION_COLOR,
   CONDITION_ORDER,
@@ -10,8 +11,9 @@ import {
   ago,
   eventLabel,
   isUrgent,
+  snowShort,
 } from "../conditions";
-import type { Area, Conditions, LatLon } from "../types";
+import type { Area, Camera, Conditions, LatLon } from "../types";
 
 const WAUSAU: LatLon = [44.9591, -89.6301];
 const RADAR = "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png";
@@ -34,6 +36,43 @@ const ICONS = {
   sign: icon("pin--sign", "", 16),
 };
 
+// The last hour of radar, oldest first. IEM keeps each five-minute frame under its own layer name.
+const RADAR_FRAMES = [
+  { layer: "-m50m", label: "50 min ago" },
+  { layer: "-m40m", label: "40 min ago" },
+  { layer: "-m30m", label: "30 min ago" },
+  { layer: "-m20m", label: "20 min ago" },
+  { layer: "-m10m", label: "10 min ago" },
+  { layer: "", label: "Now" },
+];
+const FRAME_MS = 550;
+const LAST_FRAME_MS = 1600;
+
+interface Town {
+  name: string;
+  lat: number;
+  lon: number;
+  /** Forecast snow for the next 24 hours, inches. */
+  snow: number | null;
+  /** Wausau or the far end of a route: labelled at every zoom. */
+  major: boolean;
+  areas: string[];
+}
+
+/** A town's name as a small plate, with its forecast snow when there is any. */
+const townIcon = (town: Town, mine: boolean) => {
+  const snowy = town.snow !== null && town.snow >= 0.1;
+  const depth = !snowy ? "" : town.snow! >= 6 ? " map-town--heavy" : town.snow! >= 2 ? " map-town--some" : "";
+  return L.divIcon({
+    className: "town-anchor",
+    html:
+      `<span class="map-town${mine ? " map-town--mine" : ""}${depth}">${town.name}` +
+      (snowy ? `<b>${snowShort(town.snow!)}</b>` : "") +
+      "</span>",
+    iconSize: [0, 0],
+  });
+};
+
 const tempIcon = (temp: number) =>
   L.divIcon({ className: "pin pin--temp", html: `${temp}°`, iconSize: [34, 20], iconAnchor: [17, 10] });
 
@@ -54,6 +93,46 @@ interface Props {
   now: number;
   onCamera: (id: number) => void;
   onSelect: (areaId: string) => void;
+}
+
+function ZoomWatch({ onZoom }: { onZoom: (zoom: number) => void }) {
+  const map = useMapEvents({ zoomend: () => onZoom(map.getZoom()) });
+  return null;
+}
+
+/** Full screen, a finger may move the map: there is no page behind it to scroll. */
+function TouchDrag({ on }: { on: boolean }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!TOUCH) return;
+    if (on) map.dragging.enable();
+    else map.dragging.disable();
+  }, [map, on]);
+  return null;
+}
+
+/** The camera's current picture, fetched only when its pin is pointed at. */
+function CameraPeek({ camera, stamp }: { camera: Camera; stamp: number }) {
+  const [offline, setOffline] = useState(false);
+  return (
+    <span className="peek">
+      {offline ? (
+        <span className="peek__off">Camera offline</span>
+      ) : (
+        <img
+          src={`${camera.imageUrl}?t=${stamp}`}
+          alt=""
+          width={176}
+          height={130}
+          // A camera that is down answers with a large "not available" card.
+          onLoad={(event) => setOffline(event.currentTarget.naturalWidth >= 1000)}
+          onError={() => setOffline(true)}
+        />
+      )}
+      <span className="peek__name">{camera.location}</span>
+      <span className="peek__hint">Click for live video</span>
+    </span>
+  );
 }
 
 /** The map changes width when the layout does (beside the cards, or under them). */
@@ -113,14 +192,16 @@ function usePinned(cell: RefObject<HTMLDivElement | null>, inner: RefObject<HTML
   }, [cell, inner]);
 }
 
-function FitToArea({ points }: { points: LatLon[] }) {
+function FitToArea({ points, full }: { points: LatLon[]; full: boolean }) {
   const map = useMap();
   useEffect(() => {
     if (points.length === 0) return;
+    map.invalidateSize();
     const bounds = points as LatLngBoundsExpression;
     if (REDUCED) map.fitBounds(bounds, { padding: [28, 28] });
     else map.flyToBounds(bounds, { padding: [28, 28], duration: 0.8 });
-  }, [map, points]);
+    // `full`: the frame has just changed shape, so the same route needs fitting again.
+  }, [map, points, full]);
   return null;
 }
 
@@ -131,6 +212,64 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Prop
   const previewed = (item: { areas: string[] }) => hoverId !== null && hoverId !== areaId && item.areas.includes(hoverId);
   const routesOf = (item: { areas: string[] }) =>
     data.areas.filter((a) => a.strip !== null && a.id !== areaId && item.areas.includes(a.id));
+  const [zoom, setZoom] = useState(9);
+
+  // Radar loop: null shows the live frame only; a number is the frame on screen while playing.
+  const [frame, setFrame] = useState<number | null>(null);
+  useEffect(() => {
+    if (frame === null) return;
+    const last = frame === RADAR_FRAMES.length - 1;
+    const timer = setTimeout(() => setFrame(last ? 0 : frame + 1), last ? LAST_FRAME_MS : FRAME_MS);
+    return () => clearTimeout(timer);
+  }, [frame]);
+
+  // Full screen is a fixed overlay. Embedded, the frame is as tall as the article, so
+  // an overlay would be too: there the button opens the page itself, on the map.
+  const embedded = window.parent !== window;
+  const [full, setFull] = useState(() => !embedded && new URLSearchParams(window.location.search).has("map"));
+  useEffect(() => {
+    if (!full) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
+    document.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+    };
+  }, [full]);
+
+  // Where the picked route's stretches sit along it (0 at the start), so they can light up in travel order.
+  const along = useMemo(() => {
+    const strip = data.areas.find((a) => a.id === areaId)?.strip;
+    return new Map(strip?.spans.map((span) => [span.id, span.from]) ?? []);
+  }, [data.areas, areaId]);
+
+  // Every town a route stops at, once, with the snow it expects.
+  const towns = useMemo(() => {
+    const seen = new Map<string, Town>();
+    for (const area of data.areas) {
+      const stops = area.strip?.stops ?? [];
+      stops.forEach((stop, index) => {
+        if (typeof stop.lat !== "number") return; // data from before towns carried a position
+        const end = index === 0 || index === stops.length - 1;
+        const town = seen.get(stop.name);
+        if (town) {
+          town.major ||= end;
+          town.areas.push(area.id);
+        } else {
+          seen.set(stop.name, {
+            name: stop.name,
+            lat: stop.lat,
+            lon: stop.lon,
+            snow: stop.forecast?.snow ?? null,
+            major: end,
+            areas: [area.id],
+          });
+        }
+      });
+    }
+    return [...seen.values()];
+  }, [data.areas]);
   const [layers, setLayers] = useState<Record<Layer, boolean>>({
     // Radar starts on when there is something to see.
     radar: data.alerts.length > 0 || (data.outlook?.[0]?.snow ?? 0) > 0,
@@ -173,14 +312,17 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Prop
               type="button"
               className="toggle"
               aria-pressed={layers[layer.id]}
-              onClick={() => setLayers((current) => ({ ...current, [layer.id]: !current[layer.id] }))}
+              onClick={() => {
+                if (layer.id === "radar") setFrame(null);
+                setLayers((current) => ({ ...current, [layer.id]: !current[layer.id] }));
+              }}
             >
               {layer.label}
             </button>
           ))}
         </div>
       </div>
-      <div className="map-frame">
+      <div className={full ? "map-frame map-frame--full" : "map-frame"}>
         <MapContainer
           center={WAUSAU}
           zoom={9}
@@ -194,17 +336,40 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Prop
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           />
-          {layers.radar && (
-            <TileLayer
-              key={data.generatedAt}
-              className="tiles-radar"
-              url={`${RADAR}?t=${data.generatedAt}`}
-              opacity={0.6}
-              attribution='Radar: <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>'
-            />
-          )}
-          <FitToArea points={areaPoints} />
+          {layers.radar &&
+            (frame === null ? (
+              <TileLayer
+                key={data.generatedAt}
+                className="tiles-radar"
+                url={`${RADAR}?t=${data.generatedAt}`}
+                opacity={0.6}
+                attribution='Radar: <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>'
+              />
+            ) : (
+              // All six frames stay loaded while playing; only one is visible at a time.
+              RADAR_FRAMES.map((item, index) => (
+                <TileLayer
+                  key={item.layer}
+                  className="tiles-radar"
+                  url={`${RADAR.replace("900913", `900913${item.layer}`)}?t=${data.generatedAt}`}
+                  opacity={index === frame ? 0.6 : 0}
+                  attribution='Radar: <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>'
+                />
+              ))
+            ))}
+          <FitToArea points={areaPoints} full={full} />
           <KeepSized />
+          <ZoomWatch onZoom={setZoom} />
+          <TouchDrag on={full} />
+          <GeoJSON
+            data={COUNTIES}
+            interactive={false}
+            style={(feature) =>
+              feature?.properties.name === "Marathon"
+                ? { color: "#16302c", weight: 2, opacity: 0.5, fillColor: "#3a867c", fillOpacity: 0.07 }
+                : { color: "#16302c", weight: 1, opacity: 0.32, dashArray: "3 5", fillColor: "#3a867c", fillOpacity: 0.035 }
+            }
+          />
 
           {segments.map((segment) => (
             <Polyline
@@ -218,16 +383,35 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Prop
               }
             />
           ))}
-          {segments.map((segment) => (
+          {segments.map((segment) => {
+            const at = along.get(segment.id);
+            return (
             <Polyline
-              key={segment.id}
+              // A picked route's stretches are redrawn so they can light up in order from its start.
+              key={at === undefined ? segment.id : `${segment.id}:${areaId}`}
               positions={segment.lines}
               pathOptions={{
                 color: CONDITION_COLOR[segment.condition],
                 weight: 5,
                 opacity: previewed(segment) ? 1 : dim(segment),
+                className: at === undefined ? "leaflet-interactive" : "leaflet-interactive seg-sweep",
+              }}
+              eventHandlers={{
+                add: (e) => {
+                  const path = (e.target as L.Polyline).getElement() as SVGElement | null;
+                  if (path && at !== undefined) path.style.animationDelay = `${Math.round(250 + at * 900)}ms`;
+                },
+                mouseover: (e) => (e.target as L.Polyline).setStyle({ weight: 8 }),
+                mouseout: (e) => (e.target as L.Polyline).setStyle({ weight: 5 }),
               }}
             >
+              {!TOUCH && (
+                <Tooltip sticky direction="top" offset={[0, -8]} className="road-tip">
+                  <strong>{segment.roadway}</strong>
+                  <span className="swatch" style={{ background: CONDITION_COLOR[segment.condition] }} />
+                  {segment.condition}
+                </Tooltip>
+              )}
               <Popup>
                 <p className="popup__title">{segment.roadway}</p>
                 <p>{segment.location.replace(/\s*\(Driving\)\s*$/i, "")}</p>
@@ -239,7 +423,24 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Prop
                 <RouteLinks routes={routesOf(segment)} onSelect={onSelect} />
               </Popup>
             </Polyline>
-          ))}
+            );
+          })}
+
+          {towns
+            .filter((town) => town.major || zoom >= 9 || town.areas.includes(areaId))
+            .map((town) => {
+              const mine = town.areas.includes(areaId) || data.areas.find((a) => a.id === areaId)?.strip == null;
+              return (
+                <Marker
+                  key={`${town.name}:${mine}:${town.snow}`}
+                  position={[town.lat, town.lon]}
+                  icon={townIcon(town, mine)}
+                  interactive={false}
+                  keyboard={false}
+                  zIndexOffset={-200}
+                />
+              );
+            })}
 
           {layers.roadwork &&
             data.events
@@ -292,8 +493,8 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Prop
                 title={`Camera: ${camera.location}`}
                 eventHandlers={{ click: () => onCamera(camera.id) }}
               >
-                <Tooltip direction="top" offset={[0, -10]}>
-                  Camera: {camera.location}
+                <Tooltip direction="top" offset={[0, -12]} className="peek-tip">
+                  <CameraPeek camera={camera} stamp={data.generatedAt} />
                 </Tooltip>
               </Marker>
             ))}
@@ -315,7 +516,37 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Prop
             </Marker>
           ))}
         </MapContainer>
-        {TOUCH && <p className="map-hint">Use two fingers to move the map</p>}
+        {TOUCH && !full && <p className="map-hint">Use two fingers to move the map</p>}
+        {layers.radar && (
+          <button
+            type="button"
+            className="map-play"
+            aria-pressed={frame !== null}
+            onClick={() => setFrame(frame === null ? 0 : null)}
+          >
+            {frame === null ? (
+              "Play the last hour of radar"
+            ) : (
+              <>
+                Radar: <span aria-live="off">{RADAR_FRAMES[frame]!.label}</span> · Stop
+              </>
+            )}
+          </button>
+        )}
+        {embedded ? (
+          <a
+            className="map-full"
+            href={`${window.location.origin}${window.location.pathname}?map#${areaId}`}
+            target="_blank"
+            rel="noopener"
+          >
+            Full screen
+          </a>
+        ) : (
+          <button type="button" className="map-full" onClick={() => setFull(!full)}>
+            {full ? "Close" : "Full screen"}
+          </button>
+        )}
       </div>
       <ul className="legend">
         {[...CONDITION_ORDER].reverse().map((condition) => (

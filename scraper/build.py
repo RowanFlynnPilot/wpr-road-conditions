@@ -308,6 +308,8 @@ def build_strip(route: Route, segments, events, cameras, forecasts) -> dict:
         hours = forecasts.get(stop.name)
         stops.append({
             "name": stop.name,
+            "lat": stop.lat,
+            "lon": stop.lon,
             "at": round(geo.length(path[: index + 1]) / total, 4) if index else 0.0,
             "forecast": weather.summarize_stop(hours[:STOP_WINDOW_HOURS]) if hours else None,
         })
