@@ -80,7 +80,13 @@
     for (var i = 0; i < list.length; i++) {
       try {
         list[i].contentWindow.postMessage(
-          { source: "wpr-road-conditions-host", top: list[i].getBoundingClientRect().top, height: window.innerHeight },
+          {
+            source: "wpr-road-conditions-host",
+            top: list[i].getBoundingClientRect().top,
+            height: window.innerHeight,
+            // So "share this route" can hand out the article's address, not the frame's.
+            href: location.href.split("#")[0],
+          },
           origin
         );
       } catch (err) {}

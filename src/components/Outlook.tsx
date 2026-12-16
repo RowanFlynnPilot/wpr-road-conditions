@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { track } from "../analytics";
 import { WX_LABEL, dayKey, hourLabel, snowAmount, weekday, when } from "../conditions";
 import type { Hour } from "../types";
 import { SnowflakeIcon, WxIcon } from "./icons";
@@ -70,10 +72,15 @@ function Impact({ impact }: { impact: { day: number; level: string }[] }) {
 }
 
 interface Props {
-  hours: Hour[];
+  /** Hourly forecasts by town. Wausau is the default and the only one with a storm outlook. */
+  towns: Record<string, Hour[]>;
+  /** Towns on the route on screen, listed first. */
+  onRoute: string[];
   impact: { day: number; level: string }[];
   now: number;
 }
+
+const HOME = "Wausau";
 
 function Stats({ hours, now }: { hours: Hour[]; now: number }) {
   const next = hours.slice(0, 24);
@@ -137,7 +144,7 @@ function Stats({ hours, now }: { hours: Hour[]; now: number }) {
   );
 }
 
-function Chart({ hours }: { hours: Hour[] }) {
+function Chart({ hours, town }: { hours: Hour[]; town: string }) {
   const width = PAD_X * 2 + hours.length * CELL;
   const temps = hours.map((h) => h.temp);
   const hi = Math.max(...temps);
@@ -176,7 +183,7 @@ function Chart({ hours }: { hours: Hour[] }) {
   const chance = (i: number) => Math.max(...hours.slice(i, i + TICK).map((h) => h.pop));
 
   const summary =
-    `Hourly forecast for Wausau, ${hourLabel(hours[0]!.t)} ${weekday(hours[0]!.t)} to ` +
+    `Hourly forecast for ${town}, ${hourLabel(hours[0]!.t)} ${weekday(hours[0]!.t)} to ` +
     `${hourLabel(hours.at(-1)!.t)} ${weekday(hours.at(-1)!.t)}. Temperatures from ${lo} to ${hi} degrees. ` +
     `Chance of precipitation up to ${Math.max(...hours.map((h) => h.pop))} percent. ` +
     (total >= 0.1 ? `${snowAmount(total)} of snow in total.` : anySnow ? "Only a trace of snow." : "No snow.");
@@ -327,16 +334,51 @@ function Chart({ hours }: { hours: Hour[] }) {
   );
 }
 
-export function Outlook({ hours, impact, now }: Props) {
+export function Outlook({ towns, onRoute, impact, now }: Props) {
+  const names = Object.keys(towns);
+  const [picked, setPicked] = useState(HOME);
+  const town = towns[picked] ? picked : towns[HOME] ? HOME : names[0]!;
+  const hours = towns[town]!;
+  const first = onRoute.filter((name) => towns[name]);
+  const rest = names.filter((name) => !first.includes(name)).sort((a, b) => a.localeCompare(b));
   return (
     <section className="section outlook" aria-labelledby="outlook-title">
       <div className="section__head">
-        <h2 id="outlook-title">The next {hours.length} hours in Wausau</h2>
+        <h2 id="outlook-title">
+          The next {hours.length} hours in{" "}
+          {names.length > 1 ? (
+            <select
+              className="town-pick"
+              aria-label="Town for the forecast"
+              value={town}
+              onChange={(event) => {
+                setPicked(event.target.value);
+                track("forecast_town", { town: event.target.value });
+              }}
+            >
+              {first.length > 0 && (
+                <optgroup label="On this route">
+                  {first.map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+                </optgroup>
+              )}
+              <optgroup label={first.length ? "Other towns" : "Towns"}>
+                {rest.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </optgroup>
+            </select>
+          ) : (
+            town
+          )}
+        </h2>
         <p className="section__note">National Weather Service forecast</p>
       </div>
-      {impact.length > 0 && <Impact impact={impact} />}
+      {/* The storm severity index is read at Wausau only. */}
+      {town === HOME && impact.length > 0 && <Impact impact={impact} />}
       <Stats hours={hours} now={now} />
-      <Chart hours={hours} />
+      <Chart hours={hours} town={town} />
     </section>
   );
 }

@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { Alerts } from "./components/Alerts";
+import { Briefing, stormAlert, worstRoute } from "./components/Briefing";
 import { Cameras } from "./components/Cameras";
 import { Events } from "./components/Events";
 import { Flag } from "./components/Flag";
@@ -9,7 +10,9 @@ import { Outlook } from "./components/Outlook";
 import { RouteCards } from "./components/RouteCards";
 import { RouteSheet } from "./components/RouteSheet";
 import { Signs } from "./components/Signs";
+import { SocialCard } from "./components/SocialCard";
 import { SponsorBanner } from "./components/SponsorBanner";
+import { TripPlanner } from "./components/TripPlanner";
 import { initAnalytics, track } from "./analytics";
 import type { Conditions } from "./types";
 
@@ -65,6 +68,9 @@ export function App() {
   const [data, setData] = useState<Conditions | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [wanted, setWanted] = useState(() => areaFromHash() || remembered());
+  // True once a link or the reader has named a route in this visit. Until then a
+  // storm warning may put the hardest-hit route on screen instead of the remembered one.
+  const [chosen, setChosen] = useState(() => areaFromHash() !== "");
   const [now, setNow] = useState(Date.now());
   const [cameraId, setCameraId] = useState<number | null>(null);
   // The card under the pointer (or keyboard focus): the map previews it before it is picked.
@@ -84,7 +90,10 @@ export function App() {
     refresh();
     const timer = setInterval(refresh, REFRESH_MS);
     const clock = setInterval(() => setNow(Date.now()), 60 * 1000);
-    const onHash = () => setWanted(areaFromHash() || remembered());
+    const onHash = () => {
+      setWanted(areaFromHash() || remembered());
+      if (areaFromHash()) setChosen(true);
+    };
     window.addEventListener("hashchange", onHash);
     return () => {
       clearInterval(timer);
@@ -93,7 +102,9 @@ export function App() {
     };
   }, []);
 
-  const area = data?.areas.find((a) => a.id === wanted) ?? data?.areas[0];
+  const usual = data?.areas.find((a) => a.id === wanted) ?? data?.areas[0];
+  const stormRoute = data && !chosen && stormAlert(data.alerts) ? worstRoute(data.areas) : null;
+  const area = stormRoute ?? usual;
   const areaId = area?.id ?? "";
 
   const mine = useMemo(() => {
@@ -101,12 +112,17 @@ export function App() {
     const inArea = <T extends { areas: string[] }>(items: T[]) => items.filter((i) => i.areas.includes(area.id));
     // Cameras in travel order along a route; the county keeps 511's order.
     const along = new Map(area.strip?.marks.filter((m) => m.kind === "camera").map((m) => [m.id, m.at]));
+    const own = inArea(data.cameras);
+    // A route with no camera of its own shows the nearest ones, in the order the scraper ranked them.
+    const near = area.nearbyCameras ?? [];
+    const borrowed = own.length === 0 ? near.flatMap((id) => data.cameras.filter((c) => c.id === id)) : [];
     return {
+      borrowed: borrowed.length > 0,
       segments: inArea(data.segments),
       events: inArea(data.events),
       alerts: inArea(data.alerts),
       signs: inArea(data.signs),
-      cameras: inArea(data.cameras).sort((a, b) => (along.get(a.id) ?? 0) - (along.get(b.id) ?? 0)),
+      cameras: borrowed.length ? borrowed : own.sort((a, b) => (along.get(a.id) ?? 0) - (along.get(b.id) ?? 0)),
     };
   }, [data, area]);
 
@@ -129,8 +145,12 @@ export function App() {
     );
   }
 
-  const select = (id: string, from: "card" | "hub" | "map" = "card") => {
+  // A plain screenshot-ready summary for the newsroom's own social posts: add ?card to the address.
+  if (new URLSearchParams(window.location.search).has("card")) return <SocialCard data={data} now={now} />;
+
+  const select = (id: string, from: "card" | "hub" | "map" | "briefing" = "card") => {
     setWanted(id);
+    setChosen(true);
     remember(id);
     history.replaceState(null, "", `#${id}`);
     track("route_select", { area: id, from });
@@ -157,6 +177,13 @@ export function App() {
     setCameraId(id);
     if (id !== null) track("camera_open", { camera: String(id) });
   };
+  // Hourly forecasts by town; data from before the town picker carried Wausau's alone.
+  const towns =
+    data.outlooks && Object.keys(data.outlooks).length > 0
+      ? data.outlooks
+      : data.outlook
+        ? { Wausau: data.outlook }
+        : null;
   const stale = now / 1000 - data.generatedAt > STALE_SECONDS;
   const daylight = now / 1000 >= data.sun.rise && now / 1000 < data.sun.set;
 
@@ -166,6 +193,15 @@ export function App() {
       <Hero data={data} now={now} stale={stale} selected={areaId} onSelect={pick} />
       <SponsorBanner />
       <Alerts alerts={mine.alerts} available={data.alertsAvailable ?? true} notices={data.notices ?? []} />
+      <Briefing
+        alerts={data.alerts}
+        area={area}
+        usual={usual ?? null}
+        stormPick={stormRoute !== null}
+        remembered={data.areas.find((a) => a.id === remembered()) ?? null}
+        now={now}
+        onSelect={(id) => select(id, "briefing")}
+      />
       {/* Cards and map side by side where there is room; the route's detail runs under both. */}
       <div className="explore">
       <RouteCards
@@ -173,8 +209,14 @@ export function App() {
         selected={areaId}
         onSelect={select}
         onHover={setHoverId}
-        onShowMap={() => scrollTo("#map-title")}
-        onShowDetail={() => scrollTo(".sheet")}
+        onShowMap={() => {
+          track("show_on_map", { area: areaId });
+          scrollTo("#map-title");
+        }}
+        onShowDetail={() => {
+          track("show_detail", { area: areaId });
+          scrollTo(".sheet");
+        }}
         outlook={data.outlook}
       />
       <Suspense
@@ -210,10 +252,24 @@ export function App() {
         onCamera={openCamera}
       />
       </div>
-      {data.outlook && <Outlook hours={data.outlook} impact={data.impact} now={now} />}
+      {towns && <TripPlanner data={data} towns={towns} now={now} suggested={area.strip?.stops.at(-1)?.name ?? null} />}
+      {towns && (
+        <Outlook
+          towns={towns}
+          onRoute={area.strip?.stops.map((stop) => stop.name) ?? []}
+          impact={data.impact}
+          now={now}
+        />
+      )}
       <Events events={mine.events} now={now} />
       <Signs signs={mine.signs} now={now} />
-      <Cameras cameras={mine.cameras} stamp={data.generatedAt} openId={cameraId} onOpen={openCamera} />
+      <Cameras
+        cameras={mine.cameras}
+        borrowed={mine.borrowed}
+        stamp={data.generatedAt}
+        openId={cameraId}
+        onOpen={openCamera}
+      />
       <Footer sensors={data.stations.length > 0} />
     </main>
   );

@@ -19,7 +19,7 @@ interface Props {
 
 const plural = (count: number, noun: string, many = `${noun}s`) => `${count} ${count === 1 ? noun : many}`;
 
-function problems(area: Area): string[] {
+export function problems(area: Area): string[] {
   const parts: string[] = [];
   if (area.worst !== "Normal" && area.worst !== "No Report") {
     parts.push(`${Math.round(area.miles[area.worst])} mi ${area.worst.toLowerCase()}`);
@@ -155,6 +155,11 @@ export function RouteCards({ areas, selected, onSelect, onHover, onShowMap, onSh
                       </span>
                       {area.strip ? <MiniStrip strip={area.strip} /> : <MilesBar area={area} />}
                       <Report area={area} outlook={outlook} active={active} />
+                      {area.trend && (
+                        <span className={`trend trend--${area.trend}`}>
+                          {area.trend === "worse" ? "Worse than an hour ago" : "Better than an hour ago"}
+                        </span>
+                      )}
                     </button>
                     {active && (
                       <span className="route__actions">

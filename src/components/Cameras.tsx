@@ -6,6 +6,8 @@ interface Props {
   cameras: Camera[];
   /** Changes when new data arrives, so stills are re-requested rather than served from cache. */
   stamp: number;
+  /** True when the route has no camera of its own and these are the nearest on other highways. */
+  borrowed?: boolean;
   openId: number | null;
   onOpen: (id: number | null) => void;
 }
@@ -157,7 +159,7 @@ function Lightbox({ cameras, stamp, openId, onOpen }: Props) {
 }
 
 export function Cameras(props: Props) {
-  const { cameras, stamp, openId, onOpen } = props;
+  const { cameras, stamp, openId, onOpen, borrowed } = props;
   // Cameras whose still came back as 511WI's "stream not available" card.
   const [offline, setOffline] = useState<ReadonlySet<number>>(new Set());
   if (cameras.length === 0) return null;
@@ -188,6 +190,11 @@ export function Cameras(props: Props) {
           {down.length > 0 && ` · ${down.length} offline`} · tap {live ? "for live video" : "to enlarge"}
         </p>
       </div>
+      {borrowed && (
+        <p className="cameras__borrowed">
+          WisDOT has no cameras on this route. These are the nearest ones, on other highways.
+        </p>
+      )}
       <ul className="cameras">
         {working.map((camera) => (
           <li key={camera.id}>

@@ -15,7 +15,7 @@ from pathlib import Path
 import requests
 
 from .build import build
-from .config import STOPS, WAUSAU, WSSI_LAYERS
+from .config import PUBLISHED_URL, STOPS, WAUSAU, WSSI_LAYERS, WSSI_LEVELS
 
 OUTPUT = Path(__file__).resolve().parent.parent / "public" / "data" / "conditions.json"
 WI511 = "https://511wi.gov/api"
@@ -102,6 +102,8 @@ def fetch_extras(key: dict) -> dict:
         "travel": optional("travel times", lambda: fetch_list(TRAVEL_LIST)),
         "notices": optional("511WI alerts", lambda: get(f"{WI511}/v2/get/alerts", key)),
         "wssi": wssi if all(wssi.values()) else None,
+        # The last run's own output, for "worse than an hour ago". Missing on a first run.
+        "previous": optional("previous run", lambda: get(PUBLISHED_URL, {"t": int(time.time())})),
     }
 
 
@@ -139,6 +141,16 @@ def main() -> None:
     for area in data["areas"]:
         if data["inSeason"] and area["updated"] is None:
             print(f"::warning::Area {area['id']} matched no winter road segments. Check config.py against 511WI road names.")
+    # Two things the page words itself without ever having seen the real values.
+    for item in data["impact"]:
+        if not any(level in item["level"].lower() for level in WSSI_LEVELS):
+            print(f"::warning::Storm severity index sent an unknown level {item['level']!r}. Add it to config.WSSI_LEVELS and Outlook.tsx.")
+        elif "winter weather area" not in item["level"].lower():
+            print(f"::notice::Storm severity index level seen for the first time above the lowest: {item['level']!r} (day {item['day']}). Check the page's wording for it.")
+    if extras["notices"] and not data["notices"]:
+        print("::warning::511WI sent alerts but none matched config.ALERT_REGIONS. Check the Regions values printed above.")
+    trends = {area["id"]: area["trend"] for area in data["areas"] if area["trend"]}
+    print(f"History: {len(data['history'])} snapshots; trends: {trends or 'none'}")
     if not data["inSeason"]:
         print("::notice::511WI returned no winter road segments in coverage: publishing the off-season page.")
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)

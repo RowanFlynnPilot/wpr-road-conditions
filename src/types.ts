@@ -24,6 +24,10 @@ export interface Area {
   incidentCount: number;
   alertCount: number;
   strip: Strip | null;
+  /** Against the report of about an hour ago; null when little changed or there is nothing to compare. */
+  trend?: "worse" | "better" | null;
+  /** Camera ids borrowed from nearby highways, for a route with none of its own. */
+  nearbyCameras?: number[];
 }
 
 /** What a town can expect over the next 24 hours. */
@@ -163,6 +167,8 @@ export interface Conditions {
   // Optional sources: null or empty when one was unavailable for this run.
   current: Current | null;
   outlook: Hour[] | null;
+  /** The hourly forecast for every town a route stops at, by town name. */
+  outlooks?: Record<string, Hour[]>;
   sun: { rise: number; set: number };
   impact: { day: number; level: string }[];
   stations: Station[];

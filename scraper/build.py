@@ -17,6 +17,12 @@ from datetime import datetime, timedelta, timezone
 
 from . import geo, polyline, roads, schedule, weather
 from .config import (
+    HISTORY_SECONDS,
+    NEARBY_CAMERA_COUNT,
+    NEARBY_CAMERA_MILES,
+    TREND_MIN_MILES,
+    TREND_SECONDS,
+    TREND_WINDOW,
     AREA_GROUP,
     AREAS,
     CONDITIONS,
@@ -426,6 +432,60 @@ def build_notices(raw: list[dict]) -> list[dict]:
     return notices
 
 
+def _snapshot(areas: list[dict]) -> dict[str, list]:
+    """What a later run needs to tell worse from better: for each area, how bad its
+    worst condition is (None with no report) and how many miles are not normal."""
+    return {
+        area["id"]: [
+            CONDITIONS.index(area["worst"]) if area["worst"] in CONDITIONS else None,
+            round(sum(area["miles"][c] for c in CONDITIONS[1:]), 1),
+        ]
+        for area in areas
+    }
+
+
+def build_history(previous: dict | None, areas: list[dict], now: int) -> list[dict]:
+    """The last two hours of snapshots, oldest first, ending with this run's.
+    `previous` is the last published conditions.json (None on a first run)."""
+    past = [
+        {"t": int(entry["t"]), "areas": dict(entry["areas"])}
+        for entry in (previous or {}).get("history", [])
+        if 0 < now - int(entry["t"]) <= HISTORY_SECONDS
+    ]
+    return [*past, {"t": now, "areas": _snapshot(areas)}]
+
+
+def trend(history: list[dict], area_id: str, now: int) -> str | None:
+    """"worse" or "better" against the snapshot nearest an hour ago; None when
+    nothing much changed, or there is no snapshot of about that age."""
+    youngest, oldest = TREND_WINDOW
+    aged = [e for e in history[:-1] if youngest <= now - e["t"] <= oldest and area_id in e["areas"]]
+    if not aged:
+        return None
+    then = min(aged, key=lambda e: abs(now - e["t"] - TREND_SECONDS))["areas"][area_id]
+    current = history[-1]["areas"][area_id]
+    if then[0] is None or current[0] is None:
+        return None
+    if current[0] != then[0]:
+        return "worse" if current[0] > then[0] else "better"
+    change = current[1] - then[1]
+    if abs(change) < max(TREND_MIN_MILES, 0.25 * max(current[1], then[1])):
+        return None
+    return "worse" if change > 0 else "better"
+
+
+def nearby_cameras(route: Route, cameras: list[dict]) -> list[int]:
+    """For a route with no camera of its own: the nearest few, by distance from its
+    line, so the page has something to show. Empty when the route has cameras."""
+    if any(route.id in camera["areas"] for camera in cameras):
+        return []
+    path = [(stop.lat, stop.lon) for stop in route.stops]
+    near = sorted(
+        (geo.locate((camera["lat"], camera["lon"]), path)[1], camera["id"]) for camera in cameras
+    )
+    return [cid for miles, cid in near if miles <= NEARBY_CAMERA_MILES][:NEARBY_CAMERA_COUNT]
+
+
 def _sun(now: int) -> dict:
     local = datetime.fromtimestamp(now, timezone.utc) - timedelta(hours=6)
     rise, sset = weather.sun_times(local, WAUSAU.lat, WAUSAU.lon)
@@ -455,16 +515,23 @@ def build(
     for seg in segments:
         del seg["_inside"]
     observation = extras.get("observation")
+    areas = [
+        {**_summarize(aid, label, via, segments, built_events, alerts, now), "strip": strips.get(aid)}
+        for aid, label, via, _ in AREAS
+    ]
+    history = build_history(extras.get("previous"), areas, now)
+    borrowed = {route.id: nearby_cameras(route, built_cameras) for route in ROUTES}
+    for area in areas:
+        area["trend"] = trend(history, area["id"], now)
+        area["nearbyCameras"] = borrowed.get(area["id"], [])
     return {
         "generatedAt": now,
         # False out of season, when 511WI reports no winter road conditions at all.
         "inSeason": len(segments) > 0,
         # Values 511WI sent that config.py does not know, for the run log.
         "unknown": sorted(set(unknown)),
-        "areas": [
-            {**_summarize(aid, label, via, segments, built_events, alerts, now), "strip": strips.get(aid)}
-            for aid, label, via, _ in AREAS
-        ],
+        "areas": areas,
+        "history": history,
         "segments": segments,
         "events": built_events,
         "cameras": built_cameras,
@@ -472,6 +539,9 @@ def build(
         "alertsAvailable": nws is not None,
         "current": weather.build_current(observation) if observation else None,
         "outlook": forecasts.get(WAUSAU.name),
+        # The same hourly forecast for every town a route stops at: the forecast's
+        # town picker and the trip planner read these.
+        "outlooks": forecasts,
         "sun": _sun(now),
         "impact": weather.build_impact(extras["wssi"]) if extras.get("wssi") else [],
         "stations": build_stations(extras["rwis"], now) if extras.get("rwis") else [],

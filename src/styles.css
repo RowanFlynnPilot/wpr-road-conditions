@@ -908,6 +908,445 @@ button {
   font-weight: 600;
 }
 
+/* Against the report of about an hour ago. Always words, never the arrow alone. */
+.trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.trend::before {
+  font-size: 0.7em;
+}
+
+.trend--worse {
+  color: var(--danger);
+}
+
+.trend--worse::before {
+  content: "\25B2";
+}
+
+.trend--better {
+  color: #23734a;
+}
+
+.trend--better::before {
+  content: "\25BC";
+}
+
+.share {
+  padding: 5px 12px;
+  background: var(--paper);
+  border: 1px solid var(--teal-dark);
+  border-radius: 999px;
+  color: var(--teal-dark);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.share:hover {
+  background: var(--teal-dark);
+  color: #fff;
+}
+
+/* One line above the cards: a storm warning, or the morning drive. */
+.briefing {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 16px;
+  padding: 11px 14px;
+  background: var(--teal-tint);
+  border-top: 3px solid var(--teal-dark);
+  border-radius: 0 0 8px 8px;
+  color: var(--spruce);
+  font-size: 0.94rem;
+}
+
+.briefing p {
+  flex: 1;
+  min-width: 220px;
+}
+
+.briefing svg {
+  flex: none;
+}
+
+.briefing button {
+  padding: 5px 12px;
+  background: var(--spruce);
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.briefing--storm {
+  background: var(--spruce);
+  border-top-color: var(--danger);
+  color: #fff;
+}
+
+.briefing--storm button {
+  background: #fff;
+  color: var(--spruce);
+}
+
+.cameras__borrowed {
+  margin: -4px 0 12px;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+/* --- Town picker in the forecast heading ------------------------------------ */
+.town-pick {
+  max-width: 100%;
+  padding: 2px 30px 3px 10px;
+  border: 1px solid var(--teal-dark);
+  border-radius: 8px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%232b655d' stroke-width='2'/%3E%3C/svg%3E")
+      right 10px center / 12px no-repeat,
+    var(--paper);
+  color: var(--teal-dark);
+  font: inherit;
+  appearance: none;
+  cursor: pointer;
+}
+
+/* --- Plan a trip ----------------------------------------------------------- */
+.trip__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 14px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--teal-dark);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.trip__form label {
+  flex: 1 1 150px;
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.trip__form select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--slate);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 600 1rem var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.trip__swap {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--teal-dark);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.trip__swap:hover {
+  border-color: var(--teal-dark);
+}
+
+.trip__result,
+.trip__none {
+  padding: 16px 14px 14px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-top: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+.trip__summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  line-height: 1.45;
+}
+
+.trip__summary .pill {
+  flex: none;
+  margin-top: 1px;
+}
+
+.trip__events {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  list-style: none;
+  background: var(--danger-tint, #faeceb);
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.trip__events strong {
+  color: var(--danger);
+}
+
+.trip__steps {
+  display: grid;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A line of travel down the left: a dot at each town, the leg between them above it. */
+.trip__stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: 12.5em minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 0 0 0 22px;
+}
+
+.trip__stop::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--rule);
+}
+
+.trip__stop:first-child::before {
+  top: 0.7em;
+}
+
+.trip__stop:last-child::before {
+  bottom: 0.6em;
+}
+
+.trip__stop::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0.32em;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+}
+
+.trip__leg {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 12.5em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.trip__cond {
+  font-weight: 600;
+  color: var(--slate);
+}
+
+.trip__time {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.trip__town {
+  font-family: var(--serif);
+  font-size: 1.12rem;
+  font-weight: 600;
+}
+
+.trip__wx {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--slate);
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+
+.trip__wx--snow {
+  color: var(--teal-dark);
+  font-weight: 700;
+}
+
+.trip__wx--none {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.trip__caveat {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule-soft);
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 560px) {
+  .trip__stop,
+  .trip__leg {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .trip__leg > .mono {
+    grid-column: 1 / -1;
+  }
+
+  .trip__stop > .trip__time {
+    grid-column: 1 / -1;
+  }
+
+  .trip__summary {
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
+/* --- Social card (?card) ---------------------------------------------------- */
+.social {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 20px;
+}
+
+.social__card {
+  display: flex;
+  flex-direction: column;
+  width: 1080px;
+  height: 1080px;
+  padding: 56px 64px 44px;
+  overflow: hidden;
+  background: var(--spruce);
+  color: #f3efe4;
+}
+
+.social__kicker {
+  color: var(--mint);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.social__card h1 {
+  margin: 16px 0 24px;
+  font-family: var(--serif);
+  font-size: 60px;
+  font-weight: 600;
+  line-height: 1.06;
+  color: #f3efe4;
+}
+
+.social__routes {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.social__routes li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.16);
+  font-family: var(--serif);
+  font-size: 32px;
+}
+
+.social__routes .pill {
+  font-size: 24px;
+  padding: 7px 18px;
+  outline: 2px solid rgb(255 255 255 / 0.5);
+}
+
+.social__more {
+  margin-top: 12px;
+  color: #c3c6bd;
+  font-size: 24px;
+}
+
+.social__facts {
+  display: grid;
+  gap: 14px;
+  margin-top: 28px;
+  font-size: 27px;
+  line-height: 1.35;
+}
+
+.social__facts strong {
+  display: block;
+  color: var(--mint);
+  font-size: 19px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.social__card footer {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 18px;
+  margin-top: auto;
+  padding-top: 24px;
+  border-top: 4px solid var(--mint);
+  font-size: 22px;
+}
+
+.social__card footer img {
+  grid-row: span 2;
+  border-radius: 50%;
+}
+
+.social__card footer strong {
+  display: block;
+  font-size: 28px;
+}
+
+.social__src {
+  grid-column: 2;
+  color: #c3c6bd;
+  font-size: 18px;
+}
+
+.social__note {
+  max-width: 1080px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 /* --- Strip ----------------------------------------------------------------- */
 .strip {
   position: relative;

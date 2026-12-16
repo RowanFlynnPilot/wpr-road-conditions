@@ -1,0 +1,204 @@
+import { useMemo, useState } from "react";
+import { track } from "../analytics";
+import {
+  CONDITION_COLOR,
+  CONDITION_ORDER,
+  CONDITION_TEXT,
+  WX_LABEL,
+  clock,
+  dayKey,
+  eventLabel,
+  hourLabel,
+  inEffect,
+  isUrgent,
+  weekday,
+} from "../conditions";
+import { TRIP_MPH, planTrip, tripTowns, type TripLeg } from "../trip";
+import type { Conditions, Hour } from "../types";
+import { WxIcon } from "./icons";
+
+interface Props {
+  data: Conditions;
+  towns: Record<string, Hour[]>;
+  now: number;
+  /** The far end of the route on screen: a sensible first destination. */
+  suggested: string | null;
+}
+
+const LIST = new Intl.ListFormat("en-US", { type: "conjunction" });
+const pct = (fraction: number) => `${(fraction * 100).toFixed(2)}%`;
+
+function duration(seconds: number): string {
+  const minutes = Math.max(5, Math.round(seconds / 300) * 5);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h === 0 ? `${m} minutes` : m === 0 ? `${h} hr` : `${h} hr ${m} min`;
+}
+
+function Weather({ hour, known }: { hour: Hour | null; known: boolean }) {
+  if (!hour) return <span className="trip__wx trip__wx--none">{known ? "Beyond the forecast" : "No forecast here"}</span>;
+  const wet = hour.snow >= 0.05 || hour.wx === "snow" || hour.wx === "mix" || hour.wx === "ice";
+  return (
+    <span className={wet ? "trip__wx trip__wx--snow" : "trip__wx"}>
+      <WxIcon wx={hour.wx} day={hour.day} size={18} />
+      {hour.temp}° · {WX_LABEL[hour.wx]}
+      {hour.pop >= 20 && ` · ${hour.pop}% chance`}
+    </span>
+  );
+}
+
+function LegBar({ leg }: { leg: TripLeg }) {
+  // Worst drawn last so an overlap never hides the more serious report.
+  const spans = [...leg.spans].sort((a, b) => CONDITION_ORDER.indexOf(b.condition) - CONDITION_ORDER.indexOf(a.condition));
+  return (
+    <span className="strip strip--mini trip__bar" aria-hidden="true">
+      <span className="strip__track">
+        {spans.map((span, index) => (
+          <span
+            key={index}
+            className="strip__span"
+            style={{ left: pct(span.from), width: pct(Math.max(span.to - span.from, 0.004)), background: CONDITION_COLOR[span.condition] }}
+          />
+        ))}
+      </span>
+    </span>
+  );
+}
+
+/** Pick two towns and a time to leave: the roads between them now, and the weather at each town as you would pass it. */
+export function TripPlanner({ data, towns, now, suggested }: Props) {
+  const names = useMemo(() => tripTowns(data.areas), [data.areas]);
+  const [from, setFrom] = useState("Wausau");
+  const [to, setTo] = useState<string | null>(null);
+  const [ahead, setAhead] = useState(0); // hours from now
+  if (names.length < 2) return null;
+
+  const origin = names.includes(from) ? from : names[0]!;
+  const fallback = suggested && suggested !== origin && names.includes(suggested) ? suggested : names.find((n) => n !== origin)!;
+  const destination = to && names.includes(to) && to !== origin ? to : fallback;
+  const thisHour = Math.floor(now / 3_600_000) * 3600;
+  const leave = ahead === 0 ? Math.floor(now / 1000) : thisHour + ahead * 3600;
+  const trip = planTrip(data.areas, data.events, towns, origin, destination, leave);
+  const time = (unix: number) => (dayKey(unix) === dayKey(now / 1000) ? clock(unix) : `${clock(unix)} ${weekday(unix)}`);
+  const changed = (what: string) => track("trip_plan", { changed: what });
+
+  const urgent = trip?.events.filter(isUrgent) ?? [];
+  const closedNow = trip?.events.filter((e) => e.planned && e.fullClosure && inEffect(e, now)) ?? [];
+  const snowy = trip?.legs.filter((leg) => leg.weather && (leg.weather.snow >= 0.05 || leg.weather.wx === "snow")).map((leg) => leg.to) ?? [];
+
+  return (
+    <section className="section trip" aria-labelledby="trip-title">
+      <div className="section__head">
+        <h2 id="trip-title">Plan a trip</h2>
+        <p className="section__note">Roads now, weather when you get there</p>
+      </div>
+      <form className="trip__form" onSubmit={(event) => event.preventDefault()}>
+        <label>
+          From
+          <select value={origin} onChange={(e) => (setFrom(e.target.value), changed("from"))}>
+            {names.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="trip__swap"
+          aria-label="Swap start and destination"
+          onClick={() => (setFrom(destination), setTo(origin), changed("swap"))}
+        >
+          ⇄
+        </button>
+        <label>
+          To
+          <select value={destination} onChange={(e) => (setTo(e.target.value), changed("to"))}>
+            {names
+              .filter((name) => name !== origin)
+              .map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+          </select>
+        </label>
+        <label>
+          Leaving
+          <select value={ahead} onChange={(e) => (setAhead(Number(e.target.value)), changed("leaving"))}>
+            <option value={0}>Now</option>
+            {Array.from({ length: 24 }, (_, i) => i + 1).map((hours) => {
+              const unix = thisHour + hours * 3600;
+              return (
+                <option key={hours} value={hours}>
+                  {hourLabel(unix)} {dayKey(unix) === dayKey(now / 1000) ? "today" : weekday(unix)}
+                </option>
+              );
+            })}
+          </select>
+        </label>
+      </form>
+
+      {!trip ? (
+        <p className="trip__none">No route between those two towns is covered here.</p>
+      ) : (
+        <div className="trip__result" aria-live="polite">
+          <p className="trip__summary">
+            <span className="pill pill--lg" style={{ background: CONDITION_COLOR[trip.worst], color: CONDITION_TEXT[trip.worst] }}>
+              {trip.worst}
+            </span>
+            <span>
+              <strong>
+                About {Math.round(trip.miles)} miles, {duration(trip.arrive - trip.leave)}
+              </strong>{" "}
+              at normal highway speed, arriving about {time(trip.arrive).replace(/\.$/, "")}.{" "}
+              {trip.worst === "Normal"
+                ? "Every reported stretch is in good winter driving condition."
+                : trip.worst === "No Report"
+                  ? "511 has no winter report for these highways right now."
+                  : `The worst stretch reported on the way is ${trip.worst.toLowerCase()}.`}
+              {snowy.length > 0 && ` Snow is forecast around ${LIST.format(snowy)} as you pass.`}
+            </span>
+          </p>
+          {(urgent.length > 0 || closedNow.length > 0) && (
+            <ul className="trip__events">
+              {[...urgent, ...closedNow].slice(0, 4).map((event) => (
+                <li key={event.id}>
+                  <strong>{eventLabel(event, now)}:</strong> {event.description}
+                </li>
+              ))}
+            </ul>
+          )}
+          <ol className="trip__steps">
+            <li className="trip__stop">
+              <span className="trip__time mono">{time(trip.leave)}</span>
+              <span className="trip__town">Leave {origin}</span>
+              <Weather hour={trip.startWeather} known={origin in towns} />
+            </li>
+            {trip.legs.map((leg) => (
+              <li key={`${leg.from}-${leg.to}`} className="trip__stop">
+                <span className="trip__leg">
+                  <span className="mono">
+                    {leg.area.via} · {Math.round(leg.miles)} mi
+                  </span>
+                  <LegBar leg={leg} />
+                  <span className="trip__cond">
+                    {leg.worst === "No Report"
+                      ? "No report"
+                      : leg.spans.some((span) => span.condition === "No Report")
+                        ? `${leg.worst} where reported`
+                        : leg.worst}
+                  </span>
+                </span>
+                <span className="trip__time mono">{time(leg.arrive)}</span>
+                <span className="trip__town">{leg.to}</span>
+                <Weather hour={leg.weather} known={leg.to in towns} />
+              </li>
+            ))}
+          </ol>
+          <p className="trip__caveat">
+            Road conditions are 511 Wisconsin’s latest report, not a forecast, and can change before you leave. Weather is the
+            National Weather Service forecast for the hour you would reach each town. Times assume about {TRIP_MPH} mph; allow more
+            in snow.
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -435,3 +435,58 @@ def test_stream_left_out_unless_it_is_an_open_wisdot_hls_stream(image):
     built = build(sample.WINTER, sample.EVENTS, sample.CAMERAS, sample.NWS, now=sample.NOW,
                   extras={"streams": [{"id": 1, "images": [image]}]})
     assert built["cameras"][0]["videoUrl"] is None
+
+
+def test_trend_compares_with_the_snapshot_about_an_hour_old():
+    from .build import trend
+    now = 10_000
+    def run(then, current, age=3600):
+        return trend([{"t": now - age, "areas": {"north": then}}, {"t": now, "areas": {"north": current}}], "north", now)
+    assert run([1, 10.0], [2, 10.0]) == "worse"       # a worse condition appeared
+    assert run([3, 30.0], [1, 30.0]) == "better"
+    assert run([1, 10.0], [1, 30.0]) == "worse"       # same worst condition, many more miles of it
+    assert run([1, 30.0], [1, 8.0]) == "better"
+    assert run([1, 30.0], [1, 32.0]) is None          # noise
+    assert run([None, 0.0], [1, 30.0]) is None        # no report an hour ago: nothing to compare
+    assert run([1, 10.0], [2, 10.0], age=600) is None  # ten minutes is not a trend
+    assert trend([{"t": now, "areas": {"north": [1, 5.0]}}], "north", now) is None  # first run
+
+
+NOW = sample.NOW
+
+
+def test_history_carries_two_hours_and_ends_with_this_run():
+    first = build(sample.WINTER, sample.EVENTS, sample.CAMERAS, sample.NWS, now=NOW, extras=sample.EXTRAS)
+    assert len(first["history"]) == 1 and all(a["trend"] is None for a in first["areas"])
+    old = {"history": [{"t": NOW - 3 * 3600, "areas": {}}, *first["history"]]}
+    later = build(sample.WINTER, sample.EVENTS, sample.CAMERAS, sample.NWS, now=NOW + 600, extras={**sample.EXTRAS, "previous": old})
+    assert [e["t"] for e in later["history"]] == [NOW, NOW + 600]
+    assert later["history"][-1]["areas"]["north"][0] == 3  # travel not advised
+
+
+def test_a_route_without_cameras_borrows_the_nearest():
+    from .build import nearby_cameras
+    from .config import ROUTES
+    route = next(r for r in ROUTES if r.id == "antigo")
+    end = route.stops[-1]
+    def camera(cid, lat, lon, areas=()):
+        return {"id": cid, "lat": lat, "lon": lon, "areas": list(areas)}
+    cameras = [
+        camera(1, end.lat + 0.05, end.lon),    # about 3.5 miles off the route
+        camera(2, end.lat, end.lon),           # on it
+        camera(3, end.lat + 1.0, end.lon),     # about 69 miles away: too far to be any use
+    ]
+    assert nearby_cameras(route, cameras) == [2, 1]
+    # A route with a camera of its own borrows nothing.
+    assert nearby_cameras(route, [*cameras, camera(4, end.lat, end.lon, ["antigo"])]) == []
+    data = build(sample.WINTER, sample.EVENTS, sample.CAMERAS, sample.NWS, now=NOW, extras=sample.EXTRAS)
+    assert all(isinstance(a["nearbyCameras"], list) for a in data["areas"])
+
+
+def test_every_route_town_has_an_hourly_forecast_for_the_picker_and_planner():
+    data = build(sample.WINTER, sample.EVENTS, sample.CAMERAS, sample.NWS, now=NOW, extras=sample.EXTRAS)
+    towns = {stop["name"] for a in data["areas"] if a["strip"] for stop in a["strip"]["stops"]}
+    assert data["outlooks"]["Wausau"] == data["outlook"]
+    assert set(data["outlooks"]) <= towns and len(data["outlooks"]) >= 4
+    without = build(sample.WINTER, sample.EVENTS, sample.CAMERAS, sample.NWS, now=NOW)
+    assert without["outlooks"] == {} and without["outlook"] is None

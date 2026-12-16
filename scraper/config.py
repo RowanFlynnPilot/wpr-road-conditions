@@ -275,3 +275,20 @@ SIGN_FILLER = frozenset({"KNOW BEFORE YOU GO 511WI.GOV"})
 
 # NWS Winter Storm Severity Index map layers: overall impact for day 1, 2, 3.
 WSSI_LAYERS = {1: 1, 2: 2, 3: 3}
+
+# The five steps of the Weather Service's storm severity index, as its map service
+# words them. Only the first has been seen in real data (Dec 15, 2026); the page
+# has its own wording for each, and the fetch warns about any string not listed here.
+WSSI_LEVELS = ("winter weather area", "minor", "moderate", "major", "extreme")
+
+# Where the last run's data is published. Each run reads it back to tell a route
+# that is getting worse from one that is clearing; nothing is stored anywhere else.
+PUBLISHED_URL = "https://rowanflynnpilot.github.io/wpr-road-conditions/data/conditions.json"
+HISTORY_SECONDS = 2 * 3600        # how much of the past each run carries forward
+TREND_WINDOW = (40 * 60, 90 * 60)  # compare with the snapshot nearest an hour ago, within this age
+TREND_SECONDS = 60 * 60
+TREND_MIN_MILES = 5               # a change smaller than this (and a quarter of the total) is noise
+
+# A route with no camera of its own borrows the nearest ones, if any are this close to it.
+NEARBY_CAMERA_MILES = 20
+NEARBY_CAMERA_COUNT = 3

@@ -186,6 +186,28 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   page itself in a new tab, because an overlay inside the frame would be as tall as the article.
 - Camera pins preview the still on hover; road stretches show name and condition on hover (not on touch).
 
+## Trends, trips and storm mode
+
+- "Worse/Better than an hour ago": nothing is stored. Each run reads back its own last published
+  `conditions.json` (`config.PUBLISHED_URL`, optional source `previous`), carries two hours of
+  `history` snapshots forward, and `build.trend` compares with the one nearest an hour old. A failed
+  read just means no trend markers for an hour.
+- `area.nearbyCameras`: a route with no camera of its own borrows up to three within 20 miles of its
+  line; the page says they are on other highways.
+- `outlooks`: the hourly forecast for every route town. The forecast's town picker and the trip planner
+  read it. The storm severity index is Wausau's only, so it hides for other towns.
+- `src/trip.ts` plans a drive between any two route towns: shortest chain of strip legs (the routes meet
+  at Wausau and Stevens Point), straight-line miles times 1.1, 58 mph. Roads are the current report;
+  weather is the forecast hour each town is reached. Never present the roads as a forecast.
+- Storm mode (`Briefing.tsx`): with a Winter Storm, Blizzard or Ice Storm Warning in coverage and no
+  route in the link or picked this visit, the page opens on the worst-hit route and offers the reader's
+  own back. From 5 to 9 a.m. the same slot gives a one-line report on the remembered route.
+- `?card` renders a 1080 square summary for the newsroom to screenshot (`SocialCard.tsx`); not linked.
+- Share button: copies or shares a link ending `#route`. Embedded, `embed.js` passes the article's
+  address so the link is the article's, not the frame's.
+- The fetch warns on a storm-index level not in `config.WSSI_LEVELS` and when 511 alerts arrive but
+  none pass the region filter.
+
 ## Still to decide
 
 - The page posts its height to the parent (`{source: "wpr-road-conditions", height}`); `public/embed.js`

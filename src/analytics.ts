@@ -62,7 +62,11 @@ export function initAnalytics(): void {
   document.head.appendChild(script);
 }
 
-/** Events: sponsor_click, sponsor_inquiry, route_select, camera_open. */
+/**
+ * Events: sponsor_click, sponsor_inquiry, route_select (from: card, hub, map, storm),
+ * camera_open, route_share, show_on_map, show_detail, map_layer, radar_play,
+ * map_fullscreen, forecast_town, trip_plan.
+ */
 export function track(event: string, params: Record<string, string> = {}): void {
   if (!off) gtag("event", event, params);
 }

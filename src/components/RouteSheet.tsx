@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { track } from "../analytics";
+import { shareUrl } from "../host";
 import {
   CONDITION_COLOR,
   CONDITION_ORDER,
@@ -210,6 +213,33 @@ function Stretches({ area, segments, now }: { area: Area; segments: Segment[]; n
   );
 }
 
+/** Hands out a link that opens on this route: the phone's share sheet where there is one, else the clipboard. */
+function ShareButton({ area }: { area: Area }) {
+  const [copied, setCopied] = useState(false);
+  const share = async () => {
+    const url = shareUrl(area.id);
+    track("route_share", { area: area.id });
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `Road conditions: ${area.label}`, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch (error) {
+      if ((error as Error).name === "AbortError") return; // closed the share sheet
+      // The clipboard is blocked (some embeds): show the link to copy by hand.
+      window.prompt("Copy this link", url);
+    }
+  };
+  return (
+    <button type="button" className="share" onClick={share}>
+      {copied ? "Link copied" : area.strip ? "Share this route" : "Share this view"}
+    </button>
+  );
+}
+
 /** Everything about the selected area, between the cards and the map. */
 export function RouteSheet({ area, segments, events, cameras, travelTimes, now, daylight, onCamera }: Props) {
   return (
@@ -226,6 +256,12 @@ export function RouteSheet({ area, segments, events, cameras, travelTimes, now, 
           <span className="sheet__reported mono">
             {area.updated === null ? "No winter road report from 511" : `511 report ${ago(area.updated, now)}`}
           </span>
+          {area.trend && (
+            <span className={`trend trend--${area.trend}`}>
+              {area.trend === "worse" ? "Worse than an hour ago" : "Better than an hour ago"}
+            </span>
+          )}
+          <ShareButton area={area} />
         </p>
       </header>
       {area.strip && <RouteStrip strip={area.strip} events={events} cameras={cameras} now={now} onCamera={onCamera} />}

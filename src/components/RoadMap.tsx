@@ -3,6 +3,7 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { GeoJSON, MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import { COUNTIES } from "../assets/counties";
+import { track } from "../analytics";
 import {
   CONDITION_COLOR,
   CONDITION_ORDER,
@@ -314,6 +315,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Prop
               aria-pressed={layers[layer.id]}
               onClick={() => {
                 if (layer.id === "radar") setFrame(null);
+                track("map_layer", { layer: layer.id, on: layers[layer.id] ? "off" : "on" });
                 setLayers((current) => ({ ...current, [layer.id]: !current[layer.id] }));
               }}
             >
@@ -524,7 +526,10 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Prop
             type="button"
             className="map-play"
             aria-pressed={frame !== null}
-            onClick={() => setFrame(frame === null ? 0 : null)}
+            onClick={() => {
+              if (frame === null) track("radar_play");
+              setFrame(frame === null ? 0 : null);
+            }}
           >
             {frame === null ? (
               "Play the last hour of radar"
@@ -541,11 +546,19 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Prop
             href={`${window.location.origin}${window.location.pathname}?map#${areaId}`}
             target="_blank"
             rel="noopener"
+            onClick={() => track("map_fullscreen", { how: "new_tab" })}
           >
             Full screen
           </a>
         ) : (
-          <button type="button" className="map-full" onClick={() => setFull(!full)}>
+          <button
+            type="button"
+            className="map-full"
+            onClick={() => {
+              if (!full) track("map_fullscreen", { how: "overlay" });
+              setFull(!full);
+            }}
+          >
             {full ? "Close" : "Full screen"}
           </button>
         )}
