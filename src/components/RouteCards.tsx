@@ -1,4 +1,6 @@
 import { CONDITION_COLOR, CONDITION_ORDER, CONDITION_TEXT, REGION_ID, snowAhead, snowShort } from "../conditions";
+import { useEffect, useState } from "react";
+import { HOME_TOWN } from "../origin";
 import { driveTime, routeMiles } from "../trip";
 import type { Area, Hour, Segment } from "../types";
 import { SnowflakeIcon } from "./icons";
@@ -88,6 +90,9 @@ function Report({ area, outlook, active }: { area: Area; outlook: Hour[] | null;
   );
 }
 
+/** How many trips from another town show before "Show more". */
+const NEAREST = 6;
+
 const GROUPS: { id: Area["group"]; title: string }[] = [
   { id: "area", title: "The whole area" },
   { id: "near", title: "Nearby towns" },
@@ -96,6 +101,15 @@ const GROUPS: { id: Area["group"]; title: string }[] = [
 
 export function RouteCards(props: Props) {
   const { areas, segments, origin, towns, onOrigin, selected, onSelect, onHover, onShowMap, onShowDetail, outlook } = props;
+  // From another town the list can run to a dozen trips: show the nearest few, and the rest on request.
+  // The picked trip always shows, so a link to a far one opens the list.
+  const [more, setMore] = useState(false);
+  useEffect(() => setMore(false), [origin]);
+  const trips = origin === HOME_TOWN ? [] : areas.filter((area) => area.strip);
+  // One card over is not worth a button.
+  const extra = trips.length > NEAREST + 1 ? trips.slice(NEAREST) : [];
+  const open = more || extra.some((area) => area.id === selected);
+  const hidden = new Set(open ? [] : extra.map((area) => area.id));
   // Cards rise in page order, across the groups.
   const order = new Map(GROUPS.flatMap((g) => areas.filter((a) => a.group === g.id)).map((a, index) => [a.id, index]));
   return (
@@ -117,7 +131,7 @@ export function RouteCards(props: Props) {
         <p className="routes-none">No routes are followed from {origin} right now. The county and regional reports below still apply.</p>
       )}
       {GROUPS.map((group) => {
-        const mine = areas.filter((area) => area.group === group.id);
+        const mine = areas.filter((area) => area.group === group.id && !hidden.has(area.id));
         if (mine.length === 0) return null;
         return (
           <div key={group.id} className="routes-group">
@@ -193,6 +207,11 @@ export function RouteCards(props: Props) {
           </div>
         );
       })}
+      {extra.length > 0 && (
+        <button type="button" className="routes-more" aria-expanded={open} onClick={() => setMore(!open)} disabled={open && !more}>
+          {open ? "Show fewer" : `Show ${extra.length} more, farther away`}
+        </button>
+      )}
     </section>
   );
 }

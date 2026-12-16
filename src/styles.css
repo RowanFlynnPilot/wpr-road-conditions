@@ -950,6 +950,28 @@ button {
   cursor: pointer;
 }
 
+.routes-more {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px dashed var(--teal-dark);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--teal-dark);
+  font: 700 0.88rem var(--sans);
+  cursor: pointer;
+}
+
+.routes-more:hover:not(:disabled) {
+  background: var(--paper);
+  border-style: solid;
+}
+
+.routes-more:disabled {
+  display: none;
+}
+
 .routes-none {
   margin: 0 0 12px;
   color: var(--muted);
