@@ -89,6 +89,62 @@ export function originOfId(id: string, towns: string[]): string | null {
   return (match && towns.find((name) => townSlug(name) === match[1])) || null;
 }
 
+/** How far along a route's line (the straight lines between its stops, 0 to 1) a point sits. Mirrors `geo.locate`. */
+function along(point: LatLon, area: Area): number {
+  const stops = area.strip!.stops;
+  const k = Math.cos((stops[0]!.lat * Math.PI) / 180);
+  const xy = (lat: number, lon: number) => [lon * k, lat] as const;
+  const [px, py] = xy(point[0], point[1]);
+  let best = { at: 0, off: Infinity };
+  for (let i = 0; i + 1 < stops.length; i++) {
+    const [ax, ay] = xy(stops[i]!.lat, stops[i]!.lon);
+    const [bx, by] = xy(stops[i + 1]!.lat, stops[i + 1]!.lon);
+    const dx = bx - ax;
+    const dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+    const off = Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+    if (off < best.off) best = { at: stops[i]!.at + t * (stops[i + 1]!.at - stops[i]!.at), off };
+  }
+  return best.at;
+}
+
+/** The runs of a line that lie between two places along a route, cut exactly at the ends. */
+export function clipLine(line: LatLon[], area: Area, [lo, hi]: [number, number]): LatLon[][] {
+  const ats = line.map((point) => along(point, area));
+  const runs: LatLon[][] = [];
+  let run: LatLon[] = [];
+  const flush = () => {
+    if (run.length > 1) runs.push(run);
+    run = [];
+  };
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [p, q, a, b] = [line[i]!, line[i + 1]!, ats[i]!, ats[i + 1]!];
+    let enter = 0;
+    let exit = 1;
+    if (a === b) {
+      if (a < lo || a > hi) exit = 0;
+    } else {
+      const t0 = (lo - a) / (b - a);
+      const t1 = (hi - a) / (b - a);
+      enter = Math.max(0, Math.min(t0, t1));
+      exit = Math.min(1, Math.max(t0, t1));
+    }
+    if (enter >= exit) {
+      flush();
+      continue;
+    }
+    const lerp = (t: number): LatLon => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+    if (run.length === 0 || enter > 0) {
+      flush();
+      run = [lerp(enter)];
+    }
+    run.push(lerp(exit));
+    if (exit < 1) flush();
+  }
+  flush();
+  return runs;
+}
+
 /**
  * The same data seen from another town: the county and region cards stay, and the route
  * cards become one per destination. Every stretch, event, camera, sign and alert on a
@@ -102,6 +158,8 @@ export function withOrigin(data: Conditions, origin: string): Conditions {
   const roadOf = new Map(data.segments.map((segment) => [segment.id, segment.roadway]));
   const segmentOf = new Map(data.segments.map((segment) => [segment.id, segment]));
   const partTags = new Map<number, Record<string, LatLon[][]>>();
+  // Per trip: for each stretch, the pieces of it the trip drives (no `kept` when a leg takes all of it).
+  const pieces = new Map<number, { area: Area; kept: [number, number] | undefined }[]>();
   const hourAgo = snapshotAnHourAgo(data);
   const nowMs = data.generatedAt * 1000;
   const tags = { segments: new Map<number, string[]>(), events: new Map<number, string[]>(), cameras: new Map<number, string[]>() };
@@ -121,6 +179,7 @@ export function withOrigin(data: Conditions, origin: string): Conditions {
       const stops = [{ ...stopOf.get(origin)!, at: 0 }];
       let driven = 0;
       const drivenMiles = new Map<number, number>();
+      pieces.clear();
       for (const leg of trip.legs) {
         const lo = driven / trip.miles;
         const share = leg.miles / trip.miles;
@@ -131,9 +190,7 @@ export function withOrigin(data: Conditions, origin: string): Conditions {
           else spans.push({ id: span.id, from: lo + span.from * share, to: lo + span.to * share, condition: span.condition });
           miles[span.condition] += (span.to - span.from) * leg.miles;
           drivenMiles.set(span.id, (drivenMiles.get(span.id) ?? 0) + (span.to - span.from) * leg.miles);
-          // Where the route under this leg drives only part of the stretch, so does the trip.
-          const part = segmentOf.get(span.id)?.parts?.[leg.area.id];
-          if (part && !partTags.get(span.id)?.[id]) partTags.set(span.id, { ...partTags.get(span.id), [id]: part });
+          pieces.set(span.id, [...(pieces.get(span.id) ?? []), { area: leg.area, kept: span.kept }]);
           if (!tags.segments.get(span.id)?.includes(id)) tag(tags.segments, span.id, id);
         }
         for (const mark of leg.marks) {
@@ -145,6 +202,32 @@ export function withOrigin(data: Conditions, origin: string): Conditions {
         driven += leg.miles;
         stops.push({ ...stopOf.get(leg.to)!, at: driven / trip.miles });
         viaRoutes.set(id, (viaRoutes.get(id) ?? new Set()).add(leg.area.id));
+      }
+      // Where the trip drives only part of a stretch, light only that part: the part its route
+      // takes (a highway left at a junction), cut again where the trip ends short of the stretch.
+      for (const [segmentId, taken] of pieces) {
+        const segment = segmentOf.get(segmentId);
+        if (!segment) continue;
+        // Two legs that meet at a town inside the stretch drive all of it between them.
+        const joined: typeof taken = [];
+        for (const piece of taken) {
+          const last = joined.at(-1);
+          if (last?.kept && piece.kept && last.area.id === piece.area.id && Math.abs(Math.min(...piece.kept) - Math.max(...last.kept)) < 1e-6) {
+            last.kept = [Math.min(...last.kept), Math.max(...piece.kept)];
+          } else if (last?.kept && piece.kept && last.area.id === piece.area.id && Math.abs(Math.max(...piece.kept) - Math.min(...last.kept)) < 1e-6) {
+            last.kept = [Math.min(...piece.kept), Math.max(...last.kept)];
+          } else joined.push({ ...piece });
+        }
+        const covers = (piece: (typeof taken)[number]) => {
+          const span = piece.area.strip!.spans.find((s) => s.id === segmentId);
+          return !piece.kept || (span !== undefined && piece.kept[0] <= span.from + 0.002 && piece.kept[1] >= span.to - 0.002);
+        };
+        const whole = joined.find(covers);
+        const shape = (area: Area) => segment.parts?.[area.id] ?? segment.lines ?? [];
+        const part = whole
+          ? segment.parts?.[whole.area.id]
+          : joined.flatMap((piece) => shape(piece.area).flatMap((line) => clipLine(line, piece.area, piece.kept!)));
+        if (part?.length) partTags.set(segmentId, { ...partTags.get(segmentId), [id]: part });
       }
       // The highways actually driven, in order, from the stretches on the trip (ignoring a short crossing).
       const driven_ = spans

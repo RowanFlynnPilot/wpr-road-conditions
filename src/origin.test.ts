@@ -28,7 +28,11 @@ const data = {
     // A town joined to the rest only by a long way round.
     area("rapids", { stops: [WAUSAU, stop("Wisconsin Rapids", 44.38, -89.82, 1)], spans: [], marks: [] }),
   ],
-  segments: [1, 2, 3].map((id) => ({ id, roadway: id === 3 ? "WI-97" : "US-51", areas: ["region", id === 3 ? "marshfield" : "north"], updated: 100 + id })),
+  segments: [1, 2, 3].map((id) => ({
+    id, roadway: id === 3 ? "WI-97" : "US-51", areas: ["region", id === 3 ? "marshfield" : "north"], updated: 100 + id,
+    // Stretch 1 runs from Wausau through Merrill and on north, in a straight line.
+    lines: id === 1 ? [[[44.96, -89.63], [45.18, -89.68], [45.4, -89.69]]] : [],
+  })),
   events: [{ id: 9, areas: ["north"], type: "closures", fullClosure: true, planned: false }],
   cameras: [{ id: 7, areas: ["north"] }],
   alerts: [{ id: "a", areas: ["county", "north"] }],
@@ -135,6 +139,22 @@ describe("verdict from another town", () => {
     expect(verdict([...calm, region], [], null, 0).headline).toBe("Slippery stretches on highways elsewhere in the region.");
     const home = data.areas.map((a) => ({ ...a, worst: "Normal" as const }));
     expect(verdict([...home, region], [], null, 0).headline).toBe("Slippery stretches on highways in neighboring counties.");
+  });
+});
+
+describe("a trip that ends inside a stretch", () => {
+  const part = (origin: string, to: string) => {
+    const id = tripAreaId(origin, to);
+    return withOrigin(data, origin).segments.find((s) => s.id === 1)!.parts?.[id];
+  };
+  it("lights only the part driven", () => {
+    const lit = part("Merrill", "Wausau")!;
+    expect(lit).toHaveLength(1);
+    expect(Math.max(...lit[0]!.map((p) => p[0]))).toBeCloseTo(45.18, 2);
+    expect(Math.min(...lit[0]!.map((p) => p[0]))).toBeCloseTo(44.96, 2);
+  });
+  it("lights all of a stretch two legs share at a town", () => {
+    expect(part("Marshfield", "Minocqua")).toBeUndefined();
   });
 });
 

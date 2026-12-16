@@ -32,7 +32,16 @@ const plural = (count: number, noun: string, many = `${noun}s`) => `${count} ${c
 export function problems(area: Area): string[] {
   const parts: string[] = [];
   if (area.worst !== "Normal" && area.worst !== "No Report") {
-    parts.push(`${Math.round(area.miles[area.worst])} mi ${area.worst.toLowerCase()}`);
+    // A route's miles are an estimate and 511's stretches run past its ends, so "41 mi" of a
+    // 38-mile drive can happen. When nearly all of it is in one condition, say that instead.
+    const reported = Object.values(area.miles).reduce((sum, m) => sum + m, 0);
+    const worst = area.miles[area.worst];
+    const label = area.worst.toLowerCase();
+    parts.push(
+      area.strip && reported > 0 && worst / reported >= 0.9
+        ? `${label.charAt(0).toUpperCase()}${label.slice(1)} the whole way`
+        : `${Math.round(worst)} mi ${label}`,
+    );
   }
   if (area.closureCount > 0) parts.push(plural(area.closureCount, "closure"));
   if (area.incidentCount > 0) parts.push(plural(area.incidentCount, "crash", "crashes"));
@@ -74,7 +83,7 @@ function Report({ area, outlook, active }: { area: Area; outlook: Hour[] | null;
   return (
     <>
       <span className={parts.length ? "route__detail route__detail--news" : "route__detail"}>
-        <span>{parts.length ? parts.join(" · ") : "No problems reported"}</span>
+        <span>{parts.length ? parts.join(" · ") : area.worst === "No Report" ? "No report from 511" : "No problems reported"}</span>
         {tag}
       </span>
       {ahead &&

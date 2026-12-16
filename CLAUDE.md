@@ -249,6 +249,12 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   Two-across phone cards made a 2,300px column before the map.
 - The embed's placeholder height is 5400 (`embed.txt`, `embed-test.html`), about the page's real
   desktop height, so the article does not jump when the frame reports its size.
+- A trip that ends inside a stretch lights only the part driven: `planTrip` marks the span `kept`
+  (its interval along the route's line) and `origin.clipLine` cuts the shape there.
+- A card says "Partially covered the whole way" when 90% or more of its reported miles share the
+  worst condition: 511's stretches run past a route's ends, so the miles could exceed the drive's.
+- Storm and off-season states were rehearsed on Dec 15, 2026 with invented data made from a live
+  pull (not committed). Both passed; the storm found a card whose snow and trend lines overlapped.
 - From another town the headline is written from that town's trips ("the drive to Minocqua").
   Trip trends come from `history[].segments` (each stretch's condition rank per run) and
   `origin.tripTrend`, which mirrors `build.trend`; keep the two in step.

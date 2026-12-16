@@ -1038,8 +1038,9 @@ button {
   font-size: 0.74rem;
 }
 
+/* Rows a card can fill: route line, name, miles, report, snow, trend, then its buttons. */
 .routes li {
-  grid-row: span 6;
+  grid-row: span 7;
   display: grid;
   grid-template-rows: subgrid;
   row-gap: 0;
@@ -1066,7 +1067,7 @@ button {
 }
 
 .route {
-  grid-row: span 5;
+  grid-row: span 6;
   display: grid;
   grid-template-rows: subgrid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -3466,13 +3467,24 @@ button {
     font-size: 1rem;
   }
 
+  /* The towns' forecasts sit in one row that slides sideways: stacked two across, a
+     four-town route took 500px. */
+  .towns__list {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-bottom: 6px;
+  }
+
+  .towns__list > .town {
+    /* Just over two fit, so a third peeks in and shows the row slides. */
+    flex: 1 0 42%;
+    scroll-snap-align: start;
+  }
+
   /* Middle towns are listed in the forecast row below; keep only the ends here. */
   .strip__name:not(.strip__name--first, .strip__name--last) {
     display: none;
-  }
-
-  .towns__list {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .cameras {

@@ -53,7 +53,7 @@ export interface TripLeg {
   leave: number;
   arrive: number;
   /** Reported conditions in driving order, as fractions of the leg. */
-  spans: { id: number; from: number; to: number; condition: Condition }[];
+  spans: { id: number; from: number; to: number; condition: Condition; kept?: [number, number] }[];
   /** Events and cameras passed, as fractions of the leg in driving order. */
   marks: { kind: "event" | "camera"; id: number; at: number }[];
   /** The reported stretches this leg drives over, for the map. */
@@ -176,9 +176,12 @@ export function planTrip(
       .map((span) => {
         const a = (Math.max(span.from, lo) - lo) / width;
         const b = (Math.min(span.to, hi) - lo) / width;
+        // A stretch that runs past the leg's end: `kept` is the part driven, along the route's own line.
+        const kept: [number, number] | undefined =
+          span.from < lo - 0.002 || span.to > hi + 0.002 ? [Math.max(span.from, lo), Math.min(span.to, hi)] : undefined;
         return forward
-          ? { id: span.id, from: a, to: b, condition: span.condition }
-          : { id: span.id, from: 1 - b, to: 1 - a, condition: span.condition };
+          ? { id: span.id, from: a, to: b, condition: span.condition, kept }
+          : { id: span.id, from: 1 - b, to: 1 - a, condition: span.condition, kept };
       })
       .sort((a, b) => a.from - b.from);
     const marks = strip.marks
