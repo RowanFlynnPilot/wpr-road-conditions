@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { shareUrl } from "../host";
 import { track } from "../analytics";
 import {
   CONDITION_COLOR,
@@ -13,7 +14,7 @@ import {
   isUrgent,
   weekday,
 } from "../conditions";
-import { TRIP_MPH, planTrip, tripTowns, type TripLeg } from "../trip";
+import { TRIP_MPH, planTrip, tripFromHash, tripHash, tripTowns, type TripLeg } from "../trip";
 import type { Conditions, Hour } from "../types";
 import { WxIcon } from "./icons";
 
@@ -23,6 +24,18 @@ interface Props {
   now: number;
   /** The far end of the route on screen: a sensible first destination. */
   suggested: string | null;
+  /** True while the map is showing a trip in place of the selected area. */
+  mapped: boolean;
+  /** Put this trip on the map (and keep it current while the towns change). */
+  onMap: (view: TripView, scroll: boolean) => void;
+  /** The page was opened from a link to a trip. */
+  onLinked: () => void;
+}
+
+/** What the map needs to draw a trip: the stretches driven, and a name for it. */
+export interface TripView {
+  label: string;
+  ids: number[];
 }
 
 const LIST = new Intl.ListFormat("en-US", { type: "conjunction" });
@@ -66,19 +79,52 @@ function LegBar({ leg }: { leg: TripLeg }) {
 }
 
 /** Pick two towns and a time to leave: the roads between them now, and the weather at each town as you would pass it. */
-export function TripPlanner({ data, towns, now, suggested }: Props) {
+export function TripPlanner({ data, towns, now, suggested, mapped, onMap, onLinked }: Props) {
   const names = useMemo(() => tripTowns(data.areas), [data.areas]);
-  const [from, setFrom] = useState("Wausau");
-  const [to, setTo] = useState<string | null>(null);
+  // A link to a trip ("#trip=marshfield:green-bay") opens on it.
+  const [linked] = useState(() => tripFromHash(window.location.hash, names));
+  const [from, setFrom] = useState(linked?.from ?? "Wausau");
+  const [to, setTo] = useState<string | null>(linked?.to ?? null);
   const [ahead, setAhead] = useState(0); // hours from now
-  if (names.length < 2) return null;
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (linked) onLinked();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-  const origin = names.includes(from) ? from : names[0]!;
-  const fallback = suggested && suggested !== origin && names.includes(suggested) ? suggested : names.find((n) => n !== origin)!;
+  const origin = names.includes(from) ? from : (names[0] ?? "");
+  const fallback = suggested && suggested !== origin && names.includes(suggested) ? suggested : (names.find((n) => n !== origin) ?? "");
   const destination = to && names.includes(to) && to !== origin ? to : fallback;
   const thisHour = Math.floor(now / 3_600_000) * 3600;
   const leave = ahead === 0 ? Math.floor(now / 1000) : thisHour + ahead * 3600;
-  const trip = planTrip(data.areas, data.events, towns, origin, destination, leave);
+  const trip = names.length < 2 ? null : planTrip(data.areas, data.events, towns, origin, destination, leave);
+  const view: TripView | null = trip && {
+    label: `${origin} to ${destination}`,
+    ids: [...new Set(trip.legs.flatMap((leg) => leg.segmentIds))],
+  };
+  // While the map shows a trip, it follows the towns picked here.
+  const viewKey = view ? `${view.label}:${view.ids.join()}` : "";
+  useEffect(() => {
+    if (mapped && view) onMap(view, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewKey]);
+  if (names.length < 2) return null;
+
+  const share = async () => {
+    const url = shareUrl(tripHash(origin, destination));
+    track("trip_share");
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: `Road conditions: ${origin} to ${destination}`, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch (error) {
+      if ((error as Error).name !== "AbortError") window.prompt("Copy this link", url);
+    }
+  };
   const time = (unix: number) => (dayKey(unix) === dayKey(now / 1000) ? clock(unix) : `${clock(unix)} ${weekday(unix)}`);
   const changed = (what: string) => track("trip_plan", { changed: what });
 
@@ -192,6 +238,22 @@ export function TripPlanner({ data, towns, now, suggested }: Props) {
               </li>
             ))}
           </ol>
+          <p className="trip__actions">
+            <button
+              type="button"
+              className="share"
+              aria-pressed={mapped}
+              onClick={() => {
+                track("trip_on_map");
+                onMap(view!, true);
+              }}
+            >
+              {mapped ? "Showing on the map" : "Show this trip on the map"}
+            </button>
+            <button type="button" className="share" onClick={share}>
+              {copied ? "Link copied" : "Share this trip"}
+            </button>
+          </p>
           <p className="trip__caveat">
             Road conditions are 511 Wisconsin’s latest report, not a forecast, and can change before you leave. Weather is the
             National Weather Service forecast for the hour you would reach each town. Times assume about {TRIP_MPH} mph; allow more

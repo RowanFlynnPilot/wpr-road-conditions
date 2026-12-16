@@ -43,6 +43,8 @@ never waits on a forecast.
 - `src/components/` — Flag (WPR masthead), Hero (verdict + Wausau now), RouteCards, RouteSheet + Strip
   (selected area), RoadMap, Outlook (hourly chart), Events, Signs, Cameras (grid + lightbox), Footer
 - `src/conditions.ts` — colors, labels, formatting, and `verdict()`, which writes the headline
+- The hero's `Tally` (in `Hero.tsx`) counts the county and routes by worst condition; its colored dots
+  double as the key to the route graphic. A jump bar (`.jump`, in `App`) sits under the hero.
 - `src/components/Hub.tsx` — the network graphic in the hero: every route a spoke out of Wausau in its
   condition colors, clickable. Spoke geometry is hand-placed per route id; a new route needs a spoke.
 - `src/sponsor.ts` — single "Presented by" slot; while `null` the slot shows a "Sponsorship available"
@@ -202,6 +204,12 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
 - Storm mode (`Briefing.tsx`): with a Winter Storm, Blizzard or Ice Storm Warning in coverage and no
   route in the link or picked this visit, the page opens on the worst-hit route and offers the reader's
   own back. From 5 to 9 a.m. the same slot gives a one-line report on the remembered route.
+- A trip can go on the map ("Show this trip on the map"): `App` holds `tripView` (the stretch ids its
+  legs drive over) and `RoadMap` lights those in place of the selected area until a route is picked.
+  A trip link is `#trip=marshfield:green-bay` (`trip.tripFromHash`); a plain `#north` is still a route.
+- `npm test` runs `src/trip.test.ts` (vitest). The deploy workflow does not run it.
+- Miles stay straight-line times 1.1: 511's stretch lengths were tried and overshoot (stretches run
+  past a route's ends).
 - `?card` renders a 1080 square summary for the newsroom to screenshot (`SocialCard.tsx`); not linked.
 - Share button: copies or shares a link ending `#route`. Embedded, `embed.js` passes the article's
   address so the link is the article's, not the frame's.

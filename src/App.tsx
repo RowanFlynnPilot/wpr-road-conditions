@@ -12,7 +12,7 @@ import { RouteSheet } from "./components/RouteSheet";
 import { Signs } from "./components/Signs";
 import { SocialCard } from "./components/SocialCard";
 import { SponsorBanner } from "./components/SponsorBanner";
-import { TripPlanner } from "./components/TripPlanner";
+import { TripPlanner, type TripView } from "./components/TripPlanner";
 import { initAnalytics, track } from "./analytics";
 import type { Conditions } from "./types";
 
@@ -29,7 +29,11 @@ async function load(): Promise<Conditions> {
 }
 
 // The selected area lives in the URL hash so a reader can bookmark their commute.
-const areaFromHash = () => decodeURIComponent(window.location.hash.slice(1));
+// The fragment names a route ("#north"). A trip link ("#trip=...") is the planner's to read.
+const areaFromHash = () => {
+  const hash = decodeURIComponent(window.location.hash.slice(1));
+  return hash.startsWith("trip=") ? "" : hash;
+};
 
 // A reader's last pick, so the Marshfield commuter lands on Marshfield. A link with
 // a route in it still wins. Storage can be blocked (private mode, some embeds): then
@@ -75,6 +79,8 @@ export function App() {
   const [cameraId, setCameraId] = useState<number | null>(null);
   // The card under the pointer (or keyboard focus): the map previews it before it is picked.
   const [hoverId, setHoverId] = useState<string | null>(null);
+  // A planned trip drawn on the map in place of the selected area, until a route is picked again.
+  const [tripView, setTripView] = useState<TripView | null>(null);
 
   useEffect(initAnalytics, []);
 
@@ -151,6 +157,7 @@ export function App() {
   const select = (id: string, from: "card" | "hub" | "map" | "briefing" = "card") => {
     setWanted(id);
     setChosen(true);
+    setTripView(null);
     remember(id);
     history.replaceState(null, "", `#${id}`);
     track("route_select", { area: id, from });
@@ -191,6 +198,26 @@ export function App() {
     <main className="app">
       <Flag now={now} />
       <Hero data={data} now={now} stale={stale} selected={areaId} onSelect={pick} />
+      <nav className="jump" aria-label="On this page">
+        {[
+          ["Routes", ".routes-section"],
+          ["Map", "#map-title"],
+          ...(towns ? [["Plan a trip", "#trip-title"], ["Forecast", "#outlook-title"]] : []),
+          ...(mine.events.length ? [["Incidents", "#events-title"]] : []),
+          ...(mine.cameras.length ? [["Cameras", "#cameras-title"]] : []),
+        ].map(([label, selector]) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => {
+              track("jump", { to: label! });
+              scrollTo(selector!);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
       <SponsorBanner />
       <Alerts alerts={mine.alerts} available={data.alertsAvailable ?? true} notices={data.notices ?? []} />
       <Briefing
@@ -238,6 +265,8 @@ export function App() {
           now={now}
           onCamera={openCamera}
           onSelect={(id) => select(id, "map")}
+          trip={tripView}
+          onClearTrip={() => setTripView(null)}
         />
       </Suspense>
       <RouteSheet
@@ -252,7 +281,20 @@ export function App() {
         onCamera={openCamera}
       />
       </div>
-      {towns && <TripPlanner data={data} towns={towns} now={now} suggested={area.strip?.stops.at(-1)?.name ?? null} />}
+      {towns && (
+        <TripPlanner
+          data={data}
+          towns={towns}
+          now={now}
+          suggested={area.strip?.stops.at(-1)?.name ?? null}
+          mapped={tripView !== null}
+          onMap={(view, scroll) => {
+            setTripView(view);
+            if (scroll) scrollTo("#map-title");
+          }}
+          onLinked={() => scrollTo("#trip-title")}
+        />
+      )}
       {towns && (
         <Outlook
           towns={towns}

@@ -4,7 +4,11 @@
 import { CONDITION_ORDER } from "./conditions";
 import type { Area, Condition, Hour, RoadEvent } from "./types";
 
-/** Straight lines between towns understate the road. Checked against real routes: Wausau to Marshfield is 41 road miles, 37 straight. */
+/**
+ * Straight lines between towns understate the road by about a tenth. 511's own stretch
+ * lengths were tried instead (Dec 15, 2026) and are worse: stretches run past the ends
+ * of a route, so Rhinelander came out 64% long.
+ */
 const ROAD_FACTOR = 1.1;
 /** A plain highway average; the page says to allow more in snow. */
 export const TRIP_MPH = 58;
@@ -36,6 +40,8 @@ export interface TripLeg {
   arrive: number;
   /** Reported conditions in driving order, as fractions of the leg. */
   spans: { from: number; to: number; condition: Condition }[];
+  /** The reported stretches this leg drives over, for the map. */
+  segmentIds: number[];
   worst: Condition;
   events: RoadEvent[];
   /** The forecast hour that contains the arrival, if the forecast reaches that far. */
@@ -52,6 +58,20 @@ export interface Trip {
   /** Forecast at the starting town when leaving. */
   startWeather: Hour | null;
 }
+
+/** "Green Bay" -> "green-bay", for a link. */
+export const townSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+/** The two towns in a link's fragment ("trip=marshfield:green-bay"), or null. */
+export function tripFromHash(hash: string, towns: string[]): { from: string; to: string } | null {
+  const match = /^#?trip=([a-z0-9-]+):([a-z0-9-]+)$/.exec(hash);
+  if (!match) return null;
+  const from = towns.find((name) => townSlug(name) === match[1]);
+  const to = towns.find((name) => townSlug(name) === match[2]);
+  return from && to && from !== to ? { from, to } : null;
+}
+
+export const tripHash = (from: string, to: string) => `trip=${townSlug(from)}:${townSlug(to)}`;
 
 export function tripTowns(areas: Area[]): string[] {
   const names = new Set(areas.flatMap((area) => area.strip?.stops.filter((s) => typeof s.lat === "number").map((s) => s.name) ?? []));
@@ -129,8 +149,8 @@ export function planTrip(
     const width = hi - lo || 1;
     const forward = edge.toAt > edge.fromAt;
     const strip = edge.area.strip!;
-    const spans = strip.spans
-      .filter((span) => span.to > lo && span.from < hi)
+    const under = strip.spans.filter((span) => span.to > lo && span.from < hi);
+    const spans = under
       .map((span) => {
         const a = (Math.max(span.from, lo) - lo) / width;
         const b = (Math.min(span.to, hi) - lo) / width;
@@ -150,6 +170,7 @@ export function planTrip(
       leave: start,
       arrive: clock,
       spans,
+      segmentIds: under.map((span) => span.id),
       worst: worstOf(spans.map((span) => span.condition)),
       events: onLeg,
       weather: hourAt(forecasts[edge.to], clock),

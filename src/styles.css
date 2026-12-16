@@ -254,7 +254,9 @@ button {
   gap: 28px 36px;
   margin: 0 -16px;
   padding: clamp(24px, 4vw, 40px) clamp(18px, 4vw, 40px) 30px;
-  background: var(--spruce);
+  background-color: var(--spruce);
+  /* A soft light behind the route graphic, so the right side is not a flat field. */
+  background-image: radial-gradient(circle at 82% 36%, rgb(84 150 138 / 0.3), transparent 44%);
   color: #f3efe4;
 }
 
@@ -268,7 +270,7 @@ button {
 
 .hero--severe {
   --accent: #ff8a7a;
-  background: #151716;
+  background-color: #151716;
 }
 
 /* A highway centerline along the bottom edge, in the page's alert color. */
@@ -293,7 +295,7 @@ button {
 }
 
 .hero h1 {
-  font-size: clamp(1.9rem, 4.9vw, 3.15rem);
+  font-size: clamp(2rem, 5.4vw, 3.7rem);
   font-variation-settings: "opsz" 144;
   letter-spacing: -0.015em;
   line-height: 1.05;
@@ -363,10 +365,161 @@ button {
   }
 }
 
+.hub-wrap {
+  margin: 0;
+  justify-self: center;
+  text-align: center;
+}
+
+.hub-wrap figcaption {
+  margin-top: 8px;
+  color: #a9b0a8;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
 .hub {
-  width: 310px;
+  width: clamp(310px, 32vw, 400px);
   height: auto;
   overflow: visible;
+}
+
+.hub__ring {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.07);
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+}
+
+.hub__end {
+  stroke: #f3efe4;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.hub__route--troubled .hub__label {
+  fill: #fff;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hub__route {
+    animation: hub-in 0.5s var(--ease) both;
+  }
+}
+
+@keyframes hub-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The page in numbers. The dots double as the key to the route graphic. */
+.tally {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.86rem;
+}
+
+.tally li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px 5px 10px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  border-radius: 999px;
+  color: #e4e2d8;
+}
+
+.tally strong {
+  color: #fff;
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
+.tally__dot {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid #f3efe4;
+  border-radius: 50%;
+}
+
+.tally li.tally__alert {
+  border-color: var(--accent);
+}
+
+/* Jump links under the banner. */
+.jump {
+  display: flex;
+  gap: 6px;
+  margin: 0 -16px;
+  padding: 8px 16px;
+  overflow-x: auto;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+  scrollbar-width: none;
+}
+
+.jump button {
+  flex: none;
+  padding: 5px 12px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--teal-dark);
+  font: 700 0.8rem var(--sans);
+  cursor: pointer;
+}
+
+.jump button:hover,
+.jump button:focus-visible {
+  border-color: var(--teal-dark);
+}
+
+.map-trip {
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  left: 54px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 190px);
+  padding: 5px 6px 5px 12px;
+  background: var(--spruce);
+  border-radius: 999px;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  box-shadow: 0 2px 8px -3px rgb(0 0 0 / 0.4);
+}
+
+.map-trip button {
+  padding: 2px 9px;
+  background: #fff;
+  border: 0;
+  border-radius: 999px;
+  color: var(--spruce);
+  font: 700 0.74rem var(--sans);
+  cursor: pointer;
+}
+
+.trip__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.share[aria-pressed="true"] {
+  background: var(--teal-dark);
+  color: #fff;
 }
 
 .hub__route {
@@ -2996,7 +3149,6 @@ button {
   }
 
   .hub {
-    justify-self: center;
     width: min(330px, 86vw);
   }
 }

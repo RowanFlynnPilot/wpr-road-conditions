@@ -36,8 +36,13 @@ export function Hub({ areas, selected, onSelect }: Props) {
   if (routes.length === 0) return null;
   return (
     <svg className="hub" viewBox="0 0 280 244" role="group" aria-label="Routes out of Wausau, colored by road condition">
-      {routes.map((area) => {
+      {/* Range rings: a quiet sense of distance behind the spokes. */}
+      {[42, 84, 126].map((r) => (
+        <circle key={r} className="hub__ring" cx={WAUSAU[0]} cy={WAUSAU[1]} r={r} />
+      ))}
+      {routes.map((area, index) => {
         const spoke = SPOKES[area.id]!;
+        const troubled = area.worst !== "Normal" && area.worst !== "No Report";
         const strip = area.strip!;
         const at = (t: number) => lerp(spoke.from, spoke.to, t);
         const spans = [...strip.spans].sort(
@@ -47,7 +52,10 @@ export function Hub({ areas, selected, onSelect }: Props) {
         return (
           <g
             key={area.id}
-            className={selected === area.id ? "hub__route hub__route--active" : "hub__route"}
+            className={["hub__route", selected === area.id && "hub__route--active", troubled && "hub__route--troubled"]
+              .filter(Boolean)
+              .join(" ")}
+            style={{ animationDelay: `${index * 45}ms` }}
             role="button"
             tabIndex={0}
             aria-label={`${area.label}: ${area.worst}`}
@@ -68,10 +76,12 @@ export function Hub({ areas, selected, onSelect }: Props) {
                 <line key={span.id} className="hub__span" x1={x1} y1={y1} x2={x2} y2={y2} stroke={CONDITION_COLOR[span.condition]} />
               );
             })}
-            {strip.stops.slice(1).map((stop) => {
+            {strip.stops.slice(1, -1).map((stop) => {
               const [cx, cy] = at(stop.at);
               return <circle key={stop.name} className="hub__stop" cx={cx} cy={cy} r="3.4" />;
             })}
+            {/* The route's worst condition, as a cap on its far end. */}
+            <circle className="hub__end" cx={spoke.to[0]} cy={spoke.to[1]} r="5.2" fill={CONDITION_COLOR[area.worst]} />
             <text className="hub__label" x={spoke.label[0]} y={spoke.label[1]} textAnchor={spoke.anchor}>
               {end.name}
             </text>

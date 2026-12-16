@@ -94,6 +94,38 @@ interface Props {
   now: number;
   onCamera: (id: number) => void;
   onSelect: (areaId: string) => void;
+  /** A planned trip: its stretches are lit in place of the selected area's. */
+  trip: { label: string; ids: number[] } | null;
+  onClearTrip: () => void;
+}
+
+/** Opened from the keyboard, a popup takes focus so its buttons can be reached; closing hands it back. */
+function PopupFocus() {
+  const keyboard = useRef(false);
+  useEffect(() => {
+    const key = () => (keyboard.current = true);
+    const pointer = () => (keyboard.current = false);
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("pointerdown", pointer, true);
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("pointerdown", pointer, true);
+    };
+  }, []);
+  useMapEvents({
+    popupopen: (event) => {
+      if (!keyboard.current) return;
+      const box = event.popup.getElement();
+      const first = box?.querySelector<HTMLElement>(".leaflet-popup-content button, .leaflet-popup-content a[href]");
+      (first ?? box?.querySelector<HTMLElement>(".leaflet-popup-close-button"))?.focus();
+    },
+    popupclose: (event) => {
+      if (!keyboard.current) return;
+      const source = (event.popup as L.Popup & { _source?: L.Layer & { getElement?: () => HTMLElement | undefined } })._source;
+      source?.getElement?.()?.focus();
+    },
+  });
+  return null;
 }
 
 function ZoomWatch({ onZoom }: { onZoom: (zoom: number) => void }) {
@@ -206,7 +238,7 @@ function FitToArea({ points, full }: { points: LatLon[]; full: boolean }) {
   return null;
 }
 
-export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Props) {
+export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, onClearTrip }: Props) {
   const cell = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLElement>(null);
   usePinned(cell, inner);
@@ -280,11 +312,15 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Prop
   });
   const inArea = (item: { areas: string[] }) => item.areas.includes(areaId);
   const dim = (item: { areas: string[] }) => (inArea(item) ? 1 : 0.28);
-  // Only the selected area's geometry: a refresh that changes nothing must not move the map.
+  // Which highway stretches are lit: the planned trip's when there is one, else the selected area's.
+  const tripKey = trip ? trip.ids.join() : "";
+  const tripIds = useMemo(() => (tripKey ? new Set(tripKey.split(",").map(Number)) : null), [tripKey]);
+  const lit = (segment: { id: number; areas: string[] }) => (tripIds ? tripIds.has(segment.id) : inArea(segment));
+  // Only the lit geometry: a refresh that changes nothing must not move the map.
   const areaPoints = useMemo(
-    () => data.segments.filter((s) => s.areas.includes(areaId)).flatMap((s) => s.lines.flat()),
+    () => data.segments.filter((s) => (tripIds ? tripIds.has(s.id) : s.areas.includes(areaId))).flatMap((s) => s.lines.flat()),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [areaId, data.segments.length],
+    [areaId, tripKey, data.segments.length],
   );
   // Draw the worst conditions last so they sit on top where segments overlap.
   const segments = useMemo(
@@ -360,6 +396,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Prop
               ))
             ))}
           <FitToArea points={areaPoints} full={full} />
+          <PopupFocus />
           <KeepSized />
           <ZoomWatch onZoom={setZoom} />
           <TouchDrag on={full} />
@@ -381,7 +418,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Prop
               pathOptions={
                 previewed(segment)
                   ? { color: "#16302c", weight: 11, opacity: 0.9 }
-                  : { color: "#ffffff", weight: 9, opacity: inArea(segment) ? 0.95 : 0.35 }
+                  : { color: "#ffffff", weight: 9, opacity: lit(segment) ? 0.95 : 0.35 }
               }
             />
           ))}
@@ -398,7 +435,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Prop
               pathOptions={{
                 color: CONDITION_COLOR[segment.condition],
                 weight: 5,
-                opacity: previewed(segment) ? 1 : dim(segment),
+                opacity: previewed(segment) || lit(segment) ? 1 : 0.28,
               }}
               eventHandlers={{
                 add: (e) => {
@@ -520,6 +557,14 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect }: Prop
             </Marker>
           ))}
         </MapContainer>
+        {trip && (
+          <p className="map-trip">
+            <span>Trip: {trip.label}</span>
+            <button type="button" onClick={onClearTrip} aria-label="Stop showing the trip on the map">
+              Clear
+            </button>
+          </p>
+        )}
         {TOUCH && !full && <p className="map-hint">Use two fingers to move the map</p>}
         {layers.radar && (
           <button

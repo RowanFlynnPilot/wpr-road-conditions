@@ -1,4 +1,4 @@
-import { ago, clock, compass, verdict } from "../conditions";
+import { CONDITION_COLOR, CONDITION_ORDER, REGION_ID, ago, clock, compass, verdict } from "../conditions";
 import type { Conditions } from "../types";
 import { Hub } from "./Hub";
 
@@ -65,14 +65,54 @@ interface Props {
   onSelect: (id: string) => void;
 }
 
+const TALLY_WORD: Record<string, string> = {
+  "Travel Not Advised": "travel not advised",
+  "Completely Covered": "snow covered",
+  "Partially Covered": "slippery in places",
+  Normal: "in good condition",
+  "No Report": "not reported",
+};
+
+/** The page in numbers, under the headline. The colored dots are also the key to the route graphic. */
+function Tally({ data }: { data: Conditions }) {
+  const named = data.areas.filter((area) => area.id !== REGION_ID);
+  const counts = CONDITION_ORDER.map((condition) => ({
+    condition,
+    count: named.filter((area) => area.worst === condition).length,
+  })).filter((item) => item.count > 0);
+  const closures = data.events.filter((event) => event.fullClosure && !event.planned).length;
+  const crashes = data.events.filter((event) => event.type === "accidentsAndIncidents" && !event.fullClosure).length;
+  return (
+    <ul className="tally" aria-label="At a glance">
+      {counts.map(({ condition, count }) => (
+        <li key={condition}>
+          <span className="tally__dot" style={{ background: CONDITION_COLOR[condition] }} aria-hidden="true" />
+          <strong>{count}</strong> {TALLY_WORD[condition]}
+        </li>
+      ))}
+      {closures > 0 && (
+        <li className="tally__alert">
+          <strong>{closures}</strong> road {closures === 1 ? "closure" : "closures"}
+        </li>
+      )}
+      {crashes > 0 && (
+        <li className="tally__alert">
+          <strong>{crashes}</strong> {crashes === 1 ? "crash or incident" : "crashes or incidents"}
+        </li>
+      )}
+    </ul>
+  );
+}
+
 export function Hero({ data, now, stale, selected, onSelect }: Props) {
   const v = verdict(data.areas, data.events, data.outlook, now);
   return (
     <header className={`hero hero--${v.level}`}>
       <div className="hero__main">
-        <p className="hero__kicker">Road conditions · Marathon County, central Wisconsin and the routes out of Wausau</p>
+        <p className="hero__kicker">Winter road conditions · Central Wisconsin</p>
         <h1>{v.headline}</h1>
         {v.detail && <p className="hero__dek">{v.detail}</p>}
+        <Tally data={data} />
         <p className="hero__stamp">
           <span className={stale ? "pulse pulse--stale" : "pulse"} aria-hidden="true" />
           Updated <span className="mono">{ago(data.generatedAt, now)}</span>
@@ -85,7 +125,10 @@ export function Hero({ data, now, stale, selected, onSelect }: Props) {
           </p>
         )}
       </div>
-      <Hub areas={data.areas} selected={selected} onSelect={onSelect} />
+      <figure className="hub-wrap">
+        <Hub areas={data.areas} selected={selected} onSelect={onSelect} />
+        <figcaption>Routes out of Wausau · select one</figcaption>
+      </figure>
       <Now data={data} now={now} />
     </header>
   );
