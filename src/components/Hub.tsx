@@ -1,61 +1,100 @@
+import { useMemo } from "react";
+import { COUNTIES } from "../assets/counties";
 import { CONDITION_COLOR, CONDITION_ORDER } from "../conditions";
-import type { Area } from "../types";
+import type { Area, Segment } from "../types";
 
-type XY = [number, number];
+// A small real map: everything is placed by latitude and longitude, so the highways keep
+// their true shapes and the towns their true bearings from Wausau.
+const WEST = -91.55;
+const NORTH = 46.08;
+const SOUTH = 42.92;
+const EAST = -87.85;
+const SCALE = 110; // pixels per degree of latitude
+const SQUEEZE = Math.cos((44.5 * Math.PI) / 180); // a degree of longitude is shorter this far north
+const WIDTH = Math.round((EAST - WEST) * SQUEEZE * SCALE);
+const HEIGHT = Math.round((NORTH - SOUTH) * SCALE);
+const MILE = SCALE / 69.05;
 
-const WAUSAU: XY = [140, 112];
-const lerp = (a: XY, b: XY, t: number): XY => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const x = (lon: number) => ((lon - WEST) * SQUEEZE * SCALE).toFixed(1);
+const y = (lat: number) => ((NORTH - lat) * SCALE).toFixed(1);
+/** An SVG path through points given as [lat, lon]. */
+const path = (line: readonly (readonly number[])[]) => line.map(([lat, lon], i) => `${i ? "L" : "M"}${x(lon!)} ${y(lat!)}`).join("");
 
-// Each route as a spoke from its first stop to its last. Schematic, but the
-// bearings are roughly true: I-39 runs south, WIS 29 east tilts toward Green Bay,
-// and US 10 leaves I-39 at Stevens Point (23% of the way to Madison).
-const SOUTH_END: XY = [140, 222];
-const SPOKES: Record<string, { from: XY; to: XY; label: XY; anchor: "start" | "middle" | "end" }> = {
-  north: { from: WAUSAU, to: [140, 22], label: [140, 12], anchor: "middle" },
-  south: { from: WAUSAU, to: SOUTH_END, label: [140, 239], anchor: "middle" },
-  west: { from: WAUSAU, to: [14, 112], label: [8, 98], anchor: "start" },
-  east: { from: WAUSAU, to: [264, 138], label: [272, 153], anchor: "end" },
-  // The shorter trips: spokes about half as long, on their compass bearings.
-  rhinelander: { from: WAUSAU, to: [180, 42], label: [186, 36], anchor: "start" },
-  antigo: { from: WAUSAU, to: [208, 82], label: [215, 80], anchor: "start" },
-  medford: { from: WAUSAU, to: [86, 60], label: [80, 54], anchor: "end" },
-  marshfield: { from: WAUSAU, to: [82, 158], label: [72, 164], anchor: "end" },
-  rapids: { from: WAUSAU, to: [108, 184], label: [102, 199], anchor: "end" },
-  "fox-valley": { from: lerp(WAUSAU, SOUTH_END, 0.231), to: [256, 186], label: [272, 204], anchor: "end" },
+const WAUSAU = { lat: 44.9591, lon: -89.6301 };
+
+// Where each route's end-town label sits, relative to its dot. A new route gets the default.
+const LABELS: Record<string, { dx: number; dy: number; anchor: "start" | "middle" | "end" }> = {
+  north: { dx: 0, dy: -9, anchor: "middle" },
+  rhinelander: { dx: 8, dy: 4, anchor: "start" },
+  antigo: { dx: 8, dy: 4, anchor: "start" },
+  east: { dx: 5, dy: 16, anchor: "end" },
+  "fox-valley": { dx: 5, dy: 16, anchor: "end" },
+  south: { dx: 9, dy: 4, anchor: "start" },
+  rapids: { dx: -8, dy: 4, anchor: "end" },
+  marshfield: { dx: -8, dy: 4, anchor: "end" },
+  west: { dx: -4, dy: 15, anchor: "start" },
+  medford: { dx: 0, dy: -9, anchor: "middle" },
 };
+const DEFAULT_LABEL = { dx: 8, dy: 4, anchor: "start" as const };
+
+// The ten counties, drawn once: [lon, lat] rings from the Census outlines.
+const COUNTY_PATHS = COUNTIES.features.map((feature) => {
+  const polygons = feature.geometry.type === "Polygon" ? [feature.geometry.coordinates] : feature.geometry.coordinates;
+  return {
+    name: feature.properties.name,
+    d: polygons.flatMap((rings) => rings.map((ring) => `${path(ring.map(([lon, lat]) => [lat!, lon!]))}Z`)).join(""),
+  };
+});
 
 interface Props {
   areas: Area[];
+  segments: Segment[];
   selected: string;
   onSelect: (id: string) => void;
 }
 
-/** The whole network at a glance: Wausau at the hub, every route a spoke in its condition colors. */
-export function Hub({ areas, selected, onSelect }: Props) {
-  const routes = areas.filter((area) => area.strip && SPOKES[area.id]);
+/** The network at a glance: every route out of Wausau on a small map, in its condition colors. */
+export function Hub({ areas, segments, selected, onSelect }: Props) {
+  const routes = useMemo(() => {
+    const worstLast = [...segments].sort(
+      (a, b) => CONDITION_ORDER.indexOf(b.condition) - CONDITION_ORDER.indexOf(a.condition),
+    );
+    return areas
+      .filter((area) => area.strip && area.strip.stops.length > 1 && typeof area.strip.stops[0]!.lat === "number")
+      .map((area) => {
+        const mine = worstLast.filter((segment) => segment.areas.includes(area.id));
+        const stops = area.strip!.stops;
+        // Out of season there are no stretches to draw: the route is a plain line between its towns.
+        const axis = path(stops.map((stop) => [stop.lat, stop.lon]));
+        return {
+          area,
+          end: stops.at(-1)!,
+          start: stops[0]!,
+          lines: mine.map((segment) => ({ id: segment.id, color: CONDITION_COLOR[segment.condition], d: segment.lines.map(path).join("") })),
+          axis,
+          shape: mine.length ? mine.map((segment) => segment.lines.map(path).join("")).join("") : axis,
+          bare: mine.length === 0,
+        };
+      });
+  }, [areas, segments]);
   if (routes.length === 0) return null;
+  // The picked route is drawn last, so it sits on top where routes share a highway.
+  const ordered = [...routes].sort((a, b) => Number(a.area.id === selected) - Number(b.area.id === selected));
+
   return (
-    <svg className="hub" viewBox="0 0 280 244" role="group" aria-label="Routes out of Wausau, colored by road condition">
-      {/* Range rings: a quiet sense of distance behind the spokes. */}
-      {[42, 84, 126].map((r) => (
-        <circle key={r} className="hub__ring" cx={WAUSAU[0]} cy={WAUSAU[1]} r={r} />
+    <svg className="hub" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label="Map of the routes out of Wausau, colored by road condition">
+      {COUNTY_PATHS.map((county) => (
+        <path key={county.name} className={county.name === "Marathon" ? "hub__county hub__county--home" : "hub__county"} d={county.d} />
       ))}
-      {routes.map((area, index) => {
-        const spoke = SPOKES[area.id]!;
+      {ordered.map(({ area, end, start, lines, shape, axis, bare }) => {
         const troubled = area.worst !== "Normal" && area.worst !== "No Report";
-        const strip = area.strip!;
-        const at = (t: number) => lerp(spoke.from, spoke.to, t);
-        const spans = [...strip.spans].sort(
-          (a, b) => CONDITION_ORDER.indexOf(b.condition) - CONDITION_ORDER.indexOf(a.condition),
-        );
-        const end = strip.stops.at(-1)!;
+        const label = LABELS[area.id] ?? DEFAULT_LABEL;
         return (
           <g
             key={area.id}
             className={["hub__route", selected === area.id && "hub__route--active", troubled && "hub__route--troubled"]
               .filter(Boolean)
               .join(" ")}
-            style={{ animationDelay: `${index * 45}ms` }}
             role="button"
             tabIndex={0}
             aria-label={`${area.label}: ${area.worst}`}
@@ -67,31 +106,40 @@ export function Hub({ areas, selected, onSelect }: Props) {
               }
             }}
           >
-            <line className="hub__hit" x1={spoke.from[0]} y1={spoke.from[1]} x2={spoke.to[0]} y2={spoke.to[1]} />
-            <line className="hub__casing" x1={spoke.from[0]} y1={spoke.from[1]} x2={spoke.to[0]} y2={spoke.to[1]} />
-            {spans.map((span) => {
-              const [x1, y1] = at(span.from);
-              const [x2, y2] = at(span.to);
-              return (
-                <line key={span.id} className="hub__span" x1={x1} y1={y1} x2={x2} y2={y2} stroke={CONDITION_COLOR[span.condition]} />
-              );
-            })}
-            {strip.stops.slice(1, -1).map((stop) => {
-              const [cx, cy] = at(stop.at);
-              return <circle key={stop.name} className="hub__stop" cx={cx} cy={cy} r="3.4" />;
-            })}
-            {/* The route's worst condition, as a cap on its far end. */}
-            <circle className="hub__end" cx={spoke.to[0]} cy={spoke.to[1]} r="5.2" fill={CONDITION_COLOR[area.worst]} />
-            <text className="hub__label" x={spoke.label[0]} y={spoke.label[1]} textAnchor={spoke.anchor}>
+            <path className="hub__hit" d={shape} />
+            {/* Town to town, faintly: it carries the eye across a stretch 511 does not report. */}
+            <path className="hub__axis" d={axis} />
+            <path className="hub__casing" d={shape} />
+            {bare ? (
+              <path className="hub__span" d={shape} stroke={CONDITION_COLOR["No Report"]} />
+            ) : (
+              lines.map((line) => <path key={line.id} className="hub__span" d={line.d} stroke={line.color} />)
+            )}
+            {/* A route that does not start in Wausau (US 10 leaves from Stevens Point) marks where it does. */}
+            {start.name !== "Wausau" && <circle className="hub__stop" cx={x(start.lon)} cy={y(start.lat)} r="2.4" />}
+            <circle className="hub__stop" cx={x(end.lon)} cy={y(end.lat)} r="3.3" />
+            <text
+              className="hub__label"
+              x={Number(x(end.lon)) + label.dx}
+              y={Number(y(end.lat)) + label.dy}
+              textAnchor={label.anchor}
+            >
               {end.name}
             </text>
           </g>
         );
       })}
-      <circle className="hub__home" cx={WAUSAU[0]} cy={WAUSAU[1]} r="7" />
-      <text className="hub__label hub__label--home" x={WAUSAU[0] + 30} y={WAUSAU[1] + 1} textAnchor="start">
+      <circle className="hub__home" cx={x(WAUSAU.lon)} cy={y(WAUSAU.lat)} r="5" />
+      <text className="hub__label hub__label--home" x={Number(x(WAUSAU.lon)) + 8} y={Number(y(WAUSAU.lat)) - 27} textAnchor="start">
         Wausau
       </text>
+      {/* A scale, as any map has. */}
+      <g className="hub__scale" transform={`translate(12 ${HEIGHT - 12})`}>
+        <path d={`M0 -4V0H${(25 * MILE).toFixed(1)}V-4`} />
+        <text x={25 * MILE + 6} y="1">
+          25 mi
+        </text>
+      </g>
     </svg>
   );
 }

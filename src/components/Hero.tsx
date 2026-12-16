@@ -126,7 +126,7 @@ export function Hero({ data, now, stale, selected, onSelect }: Props) {
         )}
       </div>
       <figure className="hub-wrap">
-        <Hub areas={data.areas} selected={selected} onSelect={onSelect} />
+        <Hub areas={data.areas} segments={data.segments} selected={selected} onSelect={onSelect} />
         <figcaption>Routes out of Wausau · select one</figcaption>
       </figure>
       <Now data={data} now={now} />

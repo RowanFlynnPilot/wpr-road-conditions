@@ -45,8 +45,7 @@ never waits on a forecast.
 - `src/conditions.ts` — colors, labels, formatting, and `verdict()`, which writes the headline
 - The hero's `Tally` (in `Hero.tsx`) counts the county and routes by worst condition; its colored dots
   double as the key to the route graphic. A jump bar (`.jump`, in `App`) sits under the hero.
-- `src/components/Hub.tsx` — the network graphic in the hero: every route a spoke out of Wausau in its
-  condition colors, clickable. Spoke geometry is hand-placed per route id; a new route needs a spoke.
+- `src/components/Hub.tsx` — the small map in the hero: each route's real highway shapes (from `segments`) in condition colors over the county outlines, placed by latitude and longitude, clickable. Label offsets are hand-placed per route id (`LABELS`); a new route gets a default.
 - `src/sponsor.ts` — single "Presented by" slot; while `null` the slot shows a "Sponsorship available"
   card; `?demo` previews a sold slot
 - `src/analytics.ts` — Google Analytics 4 on WPR's own site property (`G-CXWNY53DN1`, the same as the
