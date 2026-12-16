@@ -12,6 +12,7 @@ message signs, storm severity) is optional: a missing key produces null or an
 empty list and the page hides that piece.
 """
 import re
+import statistics
 from datetime import datetime, timedelta, timezone
 
 from . import geo, polyline, roads, weather
@@ -29,6 +30,7 @@ from .config import (
     REGION_ID,
     ROUTES,
     RWIS_MAX_AGE_SECONDS,
+    RWIS_MAX_DEGREES_FROM_MEDIAN,
     RWIS_MAX_MILES_OFF_ROUTE,
     SIGN_FILLER,
     STOP_WINDOW_HOURS,
@@ -294,6 +296,9 @@ def build_stations(raw: dict, now: int) -> list[dict]:
             "areas": areas,
             "observed": observed,
         })
+    if len(stations) >= 3:
+        middle = statistics.median(s["temp"] for s in stations)
+        stations = [s for s in stations if abs(s["temp"] - middle) <= RWIS_MAX_DEGREES_FROM_MEDIAN]
     return stations
 
 

@@ -1,8 +1,10 @@
 import copy
+from datetime import datetime, timezone
 
 import pytest
 
 from . import polyline, roads, sample
+from . import build as build_module
 from .build import build
 
 
@@ -238,6 +240,18 @@ def test_observation_without_temperature_is_dropped():
     obs = copy.deepcopy(sample.EXTRAS["observation"])
     obs["properties"]["temperature"]["value"] = None
     assert weather.build_current(obs) is None
+
+
+def test_station_far_from_the_other_readings_is_dropped():
+    stamp = datetime.fromtimestamp(sample.NOW - 600, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    reading = lambda station, temp: {
+        "station": station, "name": f"Station {station}", "county": "Marathon", "lat": 44.9, "lon": -89.6,
+        "tmpf": temp, "scond0": "Moist", "vsby": None, "utc_valid": stamp,
+    }
+    raw = {"data": [reading("A", 18), reading("B", 22), reading("C", 25), reading("BROKEN", 98)]}
+    assert [s["id"] for s in build_module.build_stations(raw, sample.NOW)] == ["A", "B", "C"]
+    # Two stations cannot outvote each other.
+    assert len(build_module.build_stations({"data": raw["data"][2:]}, sample.NOW)) == 2
 
 
 def test_stations_keep_only_fresh_ones_near_coverage(full):

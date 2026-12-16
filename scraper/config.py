@@ -237,6 +237,9 @@ STOP_WINDOW_HOURS = 24
 # Roadside weather sensors (WisDOT RWIS, via Iowa Environmental Mesonet).
 RWIS_MAX_MILES_OFF_ROUTE = 6
 RWIS_MAX_AGE_SECONDS = 2 * 60 * 60
+# A sensor this far from the middle reading of all the others is broken, not warm:
+# Pittsville reported 98 degrees on Dec 15, 2026 while every other station read 17 to 30.
+RWIS_MAX_DEGREES_FROM_MEDIAN = 25
 
 # What WisDOT's message boards show when they have nothing to say (seen on the
 # first real pull, Dec 15, 2026). Boards break the lines differently, so a page is
