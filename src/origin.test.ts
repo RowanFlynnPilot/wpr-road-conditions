@@ -129,4 +129,11 @@ describe("verdict from another town", () => {
     const trips = withOrigin(data, "Marshfield").areas;
     expect(verdict(trips, [], null, 0).headline).toBe("Snow covers parts of the drive to Minocqua.");
   });
+  it("does not call trouble off the trips 'neighboring counties'", () => {
+    const calm = withOrigin(data, "Marshfield").areas.map((a) => ({ ...a, worst: "Normal" as const }));
+    const region = { ...area("region", null), worst: "Partially Covered" as const };
+    expect(verdict([...calm, region], [], null, 0).headline).toBe("Slippery stretches on highways elsewhere in the region.");
+    const home = data.areas.map((a) => ({ ...a, worst: "Normal" as const }));
+    expect(verdict([...home, region], [], null, 0).headline).toBe("Slippery stretches on highways in neighboring counties.");
+  });
 });

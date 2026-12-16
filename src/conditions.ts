@@ -186,7 +186,11 @@ export function verdict(areas: Area[], events: RoadEvent[], outlook: Hour[] | nu
     const names = [...hit.filter((a) => !a.id.startsWith("from:")).map((a) => routeName(a.id)), ...drives];
     const region = areas.find((a) => a.id === REGION_ID);
     const elsewhere = region?.worst === c && !named.some((a) => CONDITION_ORDER.indexOf(a.worst) <= CONDITION_ORDER.indexOf(c) && a.worst !== "No Report" && a.worst !== "Normal");
-    return names.length === 0 && elsewhere ? ["highways in neighboring counties"] : names;
+    // "Neighboring" is as seen from Marathon County; from another town it is simply somewhere else.
+    const fromElsewhere = named.some((a) => a.id.startsWith("from:"));
+    return names.length === 0 && elsewhere
+      ? [fromElsewhere ? "highways elsewhere in the region" : "highways in neighboring counties"]
+      : names;
   };
   const tna = withWorst("Travel Not Advised");
   const covered = withWorst("Completely Covered");
