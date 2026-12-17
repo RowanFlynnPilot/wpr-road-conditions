@@ -294,7 +294,13 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
 - On phones the snow grid opens on the route's towns, the charted town and Wausau
   (`SnowGrid.shortList`), with "Show all 23 towns". The replay counts the trip's stretches while a
   trip is on the map. `conditions.when` says "midnight tonight" or "midnight Thursday night", never
-  "midnight Thursday". The replay's miles are whole stretches, so a trip's can exceed its length.
+  "midnight Thursday". The replay's miles are whole stretches, so a trip's could exceed its length:
+  for a trip the replay says shares of the drive instead ("about half of the drive partially
+  covered", `replay.frameWords`).
+- A town with a snow report within 6 miles gets a line under its grid row ("5.7″ measured 2 hr ago",
+  `SnowGrid.measuredNear`, the latest report). Seen with rehearsal data only.
+- Snow report pins hang just under their point so one at a town sits below the town's plate. On
+  phones the radar play button and the two-finger hint are lifted clear of the two-line map credit.
 
 ## Still to decide
 

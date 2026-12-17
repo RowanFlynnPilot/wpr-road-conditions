@@ -80,8 +80,9 @@ const townIcon = (town: Town, mine: boolean) => {
 const tempIcon = (temp: number) =>
   L.divIcon({ className: "pin pin--temp", html: `${temp}°`, iconSize: [34, 20], iconAnchor: [17, 10] });
 
+// Hung just under its point, so a report at a town sits below the town's plate, not behind it.
 const reportIcon = (inches: number) =>
-  L.divIcon({ className: "pin pin--snow", html: `${inches}″`, iconSize: [40, 20], iconAnchor: [20, 10] });
+  L.divIcon({ className: "pin pin--snow", html: `${inches}″`, iconSize: [40, 20], iconAnchor: [20, -13] });
 
 // The Weather Prediction Center's winter storm severity index for the next three days, as one
 // picture of the region: a fixed box, so every reader asks for the same image.
@@ -598,7 +599,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
               ))}
           {layers.reports &&
             reports.map((report) => (
-              <Marker key={`${report.lat},${report.lon}`} position={[report.lat, report.lon]} icon={reportIcon(report.inches)} zIndexOffset={-200}>
+              <Marker key={`${report.lat},${report.lon}`} position={[report.lat, report.lon]} icon={reportIcon(report.inches)} zIndexOffset={-100}>
                 <Popup>
                   <p className="popup__title">{report.inches}″ of snow measured</p>
                   <p>
@@ -778,6 +779,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
           at={replay ? replay.t : null}
           onAt={setReplayAt}
           now={now}
+          shares={Boolean(trip)}
         />
       )}
     </section>

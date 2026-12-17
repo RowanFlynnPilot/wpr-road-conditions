@@ -31,5 +31,33 @@ export function frames(history: Conditions["history"], segments: Segment[], coun
   });
 }
 
+/** A part of a drive in words: 0.48 is "about half". Under a twentieth is not worth saying. */
+export function shareWords(fraction: number): string | null {
+  if (fraction < 0.05) return null;
+  if (fraction < 0.17) return "a short stretch";
+  if (fraction < 0.3) return "about a quarter";
+  if (fraction < 0.42) return "about a third";
+  if (fraction < 0.6) return "about half";
+  if (fraction < 0.72) return "about two thirds";
+  if (fraction < 0.9) return "most";
+  return "all";
+}
+
+/**
+ * One run in words. An area is counted in miles. A trip is counted in shares of the drive, because
+ * 511's stretches run past a trip's ends and their miles would add up to more than the drive.
+ */
+export function frameWords(frame: Frame, shares: boolean): string {
+  const worstFirst = [...RANKED].reverse().filter((c) => c !== "Normal");
+  const reported = RANKED.reduce((sum, c) => sum + frame.miles[c], 0);
+  if (reported < 0.05) return "no report";
+  const bad = worstFirst.flatMap((c) => {
+    if (!shares) return frame.miles[c] > 0.05 ? [`${Math.round(frame.miles[c])} mi ${c.toLowerCase()}`] : [];
+    const words = shareWords(frame.miles[c] / reported);
+    return words ? [`${words}${words === "a short stretch" ? "" : " of the drive"} ${c.toLowerCase()}`] : [];
+  });
+  return bad.length ? bad.join(", ") : "all normal";
+}
+
 /** The frame nearest a moment. */
 export const nearest = (list: Frame[], t: number) => list.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { SnowGrid } from "./SnowGrid";
 import { track } from "../analytics";
 import { WX_LABEL, dayKey, hourLabel, snowAmount, weekday, when } from "../conditions";
-import type { Hour } from "../types";
+import type { Hour, SnowReport } from "../types";
 import { SnowflakeIcon, WxIcon } from "./icons";
 
 const CELL = 23; // 36 hours plus the row names fit the page without scrolling on a desktop
@@ -80,7 +80,9 @@ interface Props {
   /** Towns on the route on screen, listed first. */
   onRoute: string[];
   /** Where each town is, for the grid that lists them north to south. */
-  places: Record<string, { lat: number }>;
+  places: Record<string, { lat: number; lon: number }>;
+  /** Snow measured on the ground in the last two days. */
+  reports?: SnowReport[];
   impact: { day: number; level: string }[];
   now: number;
 }
@@ -339,7 +341,7 @@ function Chart({ hours, town }: { hours: Hour[]; town: string }) {
   );
 }
 
-export function Outlook({ towns, start = HOME, onRoute, places, impact, now }: Props) {
+export function Outlook({ towns, start = HOME, onRoute, places, reports = [], impact, now }: Props) {
   const names = Object.keys(towns);
   const [picked, setPicked] = useState(start);
   const town = towns[picked] ? picked : towns[HOME] ? HOME : names[0]!;
@@ -388,6 +390,7 @@ export function Outlook({ towns, start = HOME, onRoute, places, impact, now }: P
         <SnowGrid
           towns={towns}
           places={places}
+          reports={reports}
           onRoute={onRoute}
           picked={town}
           onPick={(name) => {

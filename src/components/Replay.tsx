@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { track } from "../analytics";
 import { CONDITION_COLOR, clock, whenExact as when } from "../conditions";
-import { RANKED, nearest, type Frame } from "../replay";
+import { RANKED, frameWords, nearest, type Frame } from "../replay";
 import type { Condition } from "../types";
 
 interface Props {
@@ -12,6 +12,8 @@ interface Props {
   at: number | null;
   onAt: (t: number | null) => void;
   now: number;
+  /** A trip: say shares of the drive, not miles. */
+  shares?: boolean;
 }
 
 const HEIGHT = 46;
@@ -20,7 +22,7 @@ const STACK: Condition[] = [...RANKED].reverse();
 const STEP_MS = 650;
 
 /** The last day of road reports as a strip under the map: drag it, or press play, and the map goes back in time. */
-export function Replay({ frames, label, at, onAt, now }: Props) {
+export function Replay({ frames, label, at, onAt, now, shares = false }: Props) {
   const [playing, setPlaying] = useState(false);
   const first = frames[0]!.t;
   const last = frames.at(-1)!.t;
@@ -48,11 +50,7 @@ export function Replay({ frames, label, at, onAt, now }: Props) {
     onAt(frames[0]!.t);
     setPlaying(true);
   };
-  const worst = (frame: Frame) => STACK.find((c) => frame.miles[c] > 0.05) ?? "Normal";
-  const said = (frame: Frame) => {
-    const bad = STACK.filter((c) => c !== "Normal" && frame.miles[c] > 0.05).map((c) => `${Math.round(frame.miles[c])} mi ${c.toLowerCase()}`);
-    return `${when(frame.t, now)}: ${bad.length ? bad.join(", ") : worst(frame) === "Normal" ? "all normal" : "no report"}`;
-  };
+  const said = (frame: Frame) => `${when(frame.t, now)}: ${frameWords(frame, shares)}`;
 
   return (
     <div className="replay">

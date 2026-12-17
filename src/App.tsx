@@ -223,7 +223,7 @@ export function App() {
       : data.outlook
         ? { Wausau: data.outlook }
         : null;
-  const places = Object.fromEntries(raw!.areas.flatMap((a) => a.strip?.stops.map((stop) => [stop.name, { lat: stop.lat }] as const) ?? []));
+  const places = Object.fromEntries(raw!.areas.flatMap((a) => a.strip?.stops.map((stop) => [stop.name, { lat: stop.lat, lon: stop.lon }] as const) ?? []));
   const stale = now / 1000 - data.generatedAt > STALE_SECONDS;
   const daylight = now / 1000 >= data.sun.rise && now / 1000 < data.sun.set;
 
@@ -342,6 +342,7 @@ export function App() {
           towns={towns}
           onRoute={area.strip?.stops.map((stop) => stop.name) ?? []}
           places={places}
+          reports={data.snowReports}
           impact={data.impact}
           now={now}
         />

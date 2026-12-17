@@ -2603,6 +2603,18 @@ button {
   bottom: 26px;
 }
 
+/* On a phone the map credit wraps to two lines once radar is on: lift the button clear of it,
+   and the two-finger hint clear of the button. */
+@media (max-width: 560px) {
+  .map-play {
+    bottom: 44px;
+  }
+
+  .map-frame:has(.map-play) .map-hint {
+    bottom: 82px;
+  }
+}
+
 .map-play::before {
   content: "\25B6";
   margin-right: 7px;
@@ -3223,7 +3235,26 @@ button {
 }
 
 .snowgrid__row {
-  height: 20px;
+  grid-template-rows: 20px;
+  grid-auto-rows: auto;
+}
+
+/* Snow already measured near the town: a line of its own under the row's squares. */
+.snowgrid__fallen {
+  grid-column: 2 / -1;
+  padding: 1px 0 5px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
+
+.snowgrid__fallen b {
+  padding: 0 4px;
+  border: 1.5px solid var(--teal-dark);
+  border-radius: 3px;
+  background: #fff;
+  color: var(--teal-dark);
+  font-size: 0.68rem;
 }
 
 .snowgrid__town {
@@ -3306,7 +3337,7 @@ button {
   }
 
   .snowgrid__row {
-    height: 18px;
+    grid-template-rows: 18px;
   }
 
   .snowgrid__town {

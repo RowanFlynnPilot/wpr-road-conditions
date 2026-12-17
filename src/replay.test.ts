@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { conditionOf, frames, nearest } from "./replay";
+import { conditionOf, frameWords, frames, nearest, shareWords } from "./replay";
+import { measuredNear } from "./components/SnowGrid";
+import type { SnowReport } from "./types";
 import type { Conditions, Segment } from "./types";
 
 const segment = (id: number, miles: number, areas: string[]) => ({ id, miles, areas }) as Segment;
@@ -65,5 +67,41 @@ describe("wording and the short town list", () => {
     expect(spread[0]).toBe("Minocqua");
     expect(spread.at(-1)).toBe("Madison");
     expect(spread.length).toBeLessThan(every.length);
+  });
+});
+
+describe("replay words", () => {
+  it("counts an area in miles and a trip in shares of the drive", () => {
+    const last = frames(HISTORY, SEGMENTS, NORTH)!.at(-1)!;
+    expect(frameWords(last, false)).toBe("10 mi travel not advised, 30 mi completely covered");
+    expect(frameWords(last, true)).toBe("about a quarter of the drive travel not advised, most of the drive completely covered");
+  });
+
+  it("says all normal, and no report when nothing is reported", () => {
+    const list = frames(HISTORY, SEGMENTS, NORTH)!;
+    expect(frameWords(list[0]!, true)).toBe("all normal");
+    expect(frameWords(frames(HISTORY, SEGMENTS, (s) => s.id === 3)![2]!, true)).toBe("no report");
+  });
+
+  it("leaves out a sliver and never says miles for a share", () => {
+    expect(shareWords(0.03)).toBeNull();
+    expect(shareWords(0.1)).toBe("a short stretch");
+    expect(shareWords(0.5)).toBe("about half");
+    expect(shareWords(1)).toBe("all");
+  });
+});
+
+describe("measured snow near a town", () => {
+  const report = (lat: number, lon: number, at: number, inches: number) => ({ lat, lon, at, inches, place: "", county: "", source: "" }) as SnowReport;
+  const WAUSAU = { lat: 44.96, lon: -89.63 };
+
+  it("takes the latest report within six miles", () => {
+    const reports = [report(44.98, -89.65, 100, 2.1), report(44.95, -89.6, 200, 3.4), report(45.18, -89.68, 300, 6)];
+    expect(measuredNear(WAUSAU, reports)!.inches).toBe(3.4);
+  });
+
+  it("is undefined with nothing near, or no place", () => {
+    expect(measuredNear(WAUSAU, [report(45.18, -89.68, 300, 6)])).toBeUndefined();
+    expect(measuredNear(undefined, [report(44.96, -89.63, 300, 6)])).toBeUndefined();
   });
 });
