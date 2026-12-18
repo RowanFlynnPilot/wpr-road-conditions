@@ -376,6 +376,18 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
 - Dropped in the move: the stretch-by-stretch "sweep" when a route is picked (the map flies to
   the route instead), and the credit lines for the storm impact and snow depth pictures, whose
   sources are now named in the legend.
+- `public/basemap-style.json` is a copy of the OpenFreeMap style (Dec 17, 2026). The map asks the
+  host first (five-second limit) and uses the copy if that fails, so only the tiles depend on the
+  host. The copy names a versioned sprite path (`ofm_f384`); refresh it if shields go missing.
+- Pins give way to each other (`declutter` in `RoadMap.tsx`): by `rank`, the lower of two that
+  would overlap at the current half-zoom step waits for a closer zoom. Crash pins and the picked
+  route's towns always show; cameras may sit against a town's plate.
+- A lit stretch that changes color (replay, or a new report) keeps its old color on a `roads-fade`
+  layer that fades out in 400 ms; radar loop frames cross-fade in 300 ms. "Travel Not Advised"
+  stretches carry a white dash that walks along them (`roads-alert`, `DASHES`), still under
+  reduced motion. "Reset view" shows once the reader moves the map: the map's own framing passes
+  `{fit: true}` as event data and a resize `{keep: true}`, so `moveend` can tell them apart.
+- In the hidden test pane the map's `load` waits for a drawn frame: take a screenshot first.
 - CARTO's label-free tiles were rejected: since Sept. 2026 they need a registered key, and their
   terms count a site with advertising as commercial (1 million tiles a month free).
 - Alerts carry `starts` (the Weather Service's `onset`, else `effective`). The forecast chart

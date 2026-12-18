@@ -29,6 +29,27 @@ import { Replay } from "./Replay";
  */
 const WAUSAU: LatLon = [44.9591, -89.6301];
 const STYLE = "https://tiles.openfreemap.org/styles/positron";
+/** The same style as it stood on Dec 17, 2026, served by this site: used when the host's cannot be read. */
+const STYLE_COPY = `${import.meta.env.BASE_URL}basemap-style.json`;
+/** A white dash that walks along a stretch where travel is not advised (MapLibre's own recipe). */
+const DASHES = [
+  [0, 4, 3],
+  [0.5, 4, 2.5],
+  [1, 4, 2],
+  [1.5, 4, 1.5],
+  [2, 4, 1],
+  [2.5, 4, 0.5],
+  [3, 4, 0],
+  [0, 0.5, 3, 3.5],
+  [0, 1, 3, 3],
+  [0, 1.5, 3, 2.5],
+  [0, 2, 3, 2],
+  [0, 2.5, 3, 1.5],
+  [0, 3, 3, 1],
+  [0, 3.5, 3, 0.5],
+];
+const DASH_MS = 110;
+const FADE_MS = 400;
 const RADAR = "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png";
 const RADAR_CREDIT = 'Radar: <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>';
 
@@ -233,6 +254,35 @@ interface Pin {
   onClick?: (el: HTMLElement) => void;
   onEnter?: () => void;
   onLeave?: () => void;
+  /** Where pins would overlap, the higher rank stays and the other waits for a closer zoom. */
+  rank: number;
+  /** Never hidden, whatever it overlaps. */
+  keep?: boolean;
+  /** The space it takes when that is not `size` (a town's plate), and how far up it sits. */
+  box?: [number, number];
+  lift?: number;
+  /** A town's plate: cameras may sit against it, as they are the way into the live pictures. */
+  plate?: boolean;
+  camera?: boolean;
+}
+
+/** Drops the pins that would sit on top of a more important one at this zoom. */
+function declutter(pins: Pin[], zoom: number): Pin[] {
+  const placed: [number, number, number, number, boolean][] = [];
+  const shown = new Set<Pin>();
+  for (const pin of [...pins].sort((a, b) => b.rank - a.rank)) {
+    const at = worldPx(pin.lat, pin.lon, zoom);
+    const [width, height] = pin.box ?? pin.size ?? [0, 0];
+    const x = at.x + (pin.offset?.[0] ?? 0);
+    const y = at.y + (pin.offset?.[1] ?? 0) + (pin.lift ?? 0);
+    // Two pixels of overlap is not worth hiding a pin for.
+    const rect: [number, number, number, number, boolean] = [x - width / 2 + 2, y - height / 2 + 2, x + width / 2 - 2, y + height / 2 - 2, Boolean(pin.plate)];
+    const hit = placed.some((other) => !(pin.camera && other[4]) && rect[0] < other[2] && rect[2] > other[0] && rect[1] < other[3] && rect[3] > other[1]);
+    if (hit && !pin.keep) continue;
+    placed.push(rect);
+    shown.add(pin);
+  }
+  return pins.filter((pin) => shown.has(pin));
 }
 
 /** What a popup or a hover tip shows, and where. */
@@ -261,6 +311,8 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
   const [map, setMap] = useState<GLMap | null>(null);
   const [failed, setFailed] = useState(false);
   const [zoom, setZoom] = useState(9);
+  /** The reader has moved the map off the route it was framed on. */
+  const [moved, setMoved] = useState(false);
   const [popup, setPopup] = useState<Bubble | null>(null);
   const [tip, setTip] = useState<Bubble | null>(null);
   const [popupBox] = useState(() => document.createElement("div"));
@@ -383,8 +435,10 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
     window.addEventListener("pointerdown", sawPointer, true);
     (async () => {
       // Without the base map's style the highways still draw, on plain paper.
-      const style: StyleSpecification = await fetch(STYLE)
-        .then((reply) => (reply.ok ? reply.json() : Promise.reject(new Error(String(reply.status)))))
+      const read = (url: string) =>
+        fetch(url, { signal: AbortSignal.timeout(5000) }).then((reply) => (reply.ok ? reply.json() : Promise.reject(new Error(String(reply.status)))));
+      const style: StyleSpecification = await read(STYLE)
+        .catch(() => read(STYLE_COPY))
         .then((json) => restyle(json, towns.map((town) => town.name)) as StyleSpecification)
         .catch(() => ({ version: 8, sources: {}, layers: [{ id: "background", type: "background", paint: { "background-color": "#f3eee3" } }] }) as StyleSpecification);
       if (off || !box.current) return;
@@ -420,6 +474,12 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
       // A frame on another site may not ask where the reader is.
       if (!embedded) gl.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }), "top-left");
       gl.on("zoomend", () => setZoom(gl.getZoom()));
+      // Our own framing carries `fit`; a change of the map's size carries `keep`; anything else is the reader's.
+      gl.on("moveend", (event) => {
+        const ours = event as { fit?: boolean; keep?: boolean };
+        if (ours.fit) setMoved(false);
+        else if (!ours.keep) setMoved(true);
+      });
       gl.on("load", () => {
         if (off) return;
         // Everything of ours goes under the base map's labels, so names and shields stay readable.
@@ -478,6 +538,23 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
             labels,
           );
         }
+        // The colors a replay frame has just left, fading out over the new ones.
+        gl.addSource("fade", { type: "geojson", data: EMPTY });
+        gl.addLayer(
+          { id: "roads-fade", type: "line", source: "fade", layout: round, paint: { "line-color": ["get", "color"], "line-width": 5, "line-opacity": 0 } },
+          labels,
+        );
+        gl.addLayer(
+          {
+            id: "roads-alert",
+            type: "line",
+            source: "roads",
+            filter: ["get", "alert"],
+            layout: { "line-join": "round" },
+            paint: { "line-color": "#ffffff", "line-width": 2, "line-opacity": ["case", ["get", "lit"], 0.9, 0.3], "line-dasharray": DASHES[0]! },
+          },
+          labels,
+        );
         // A wide, all but invisible line over each stretch: an easier target than five pixels.
         gl.addLayer({ id: "roads-hit", type: "line", source: "roads", layout: round, paint: { "line-color": "#000", "line-opacity": 0.01, "line-width": 18 } });
 
@@ -565,7 +642,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
     let width = map.getContainer().offsetWidth;
     let height = map.getContainer().offsetHeight;
     const observer = new ResizeObserver(() => {
-      map.resize();
+      map.resize({ keep: true });
       const box = map.getContainer();
       // A real change of shape (not a scrollbar coming or going): frame the route again.
       if (Math.abs(box.offsetWidth - width) > 40 || Math.abs(box.offsetHeight - height) > 40) refit.current(0);
@@ -601,6 +678,9 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
     (map.getSource("counties") as GeoJSONSource).setData({ type: "FeatureCollection", features });
   }, [map, alerted]);
 
+  /** The color each stretch was last drawn in, and for which area: what the fade starts from. */
+  const colors = useRef<{ view: string; of: Map<number, string> }>({ view: "", of: new Map() });
+  const fading = useRef<number | undefined>(undefined);
   // --- Highways -----------------------------------------------------------------
   useEffect(() => {
     if (!map) return;
@@ -616,6 +696,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
         color: CONDITION_COLOR[segment.condition],
         lit: on,
         previewed: bold,
+        alert: segment.condition === "Travel Not Advised",
         // The worst conditions are drawn last, on top where stretches overlap.
         sort: -CONDITION_ORDER.indexOf(segment.condition),
       },
@@ -628,7 +709,49 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
       type: "FeatureCollection",
       features: segments.filter(partly).map((segment) => feature(segment, shapeFor(segment, areaId), true, false)),
     });
+
+    // A lit stretch that has just changed color (the replay moved, or a new report came in)
+    // keeps its old color on top for a moment, fading out.
+    const view = `${areaId}|${tripKey}`;
+    const before = colors.current;
+    const changed =
+      REDUCED || before.view !== view
+        ? []
+        : segments.filter((segment) => lit(segment) && before.of.has(segment.id) && before.of.get(segment.id) !== CONDITION_COLOR[segment.condition]);
+    if (changed.length > 0) {
+      (map.getSource("fade") as GeoJSONSource).setData({
+        type: "FeatureCollection",
+        features: changed.map((segment) => ({
+          type: "Feature",
+          geometry: { type: "MultiLineString", coordinates: (partly(segment) ? shapeFor(segment, areaId) : segment.lines).map(lngLat) },
+          properties: { color: before.of.get(segment.id) },
+        })),
+      });
+      map.setPaintProperty("roads-fade", "line-opacity-transition", { duration: 0 });
+      map.setPaintProperty("roads-fade", "line-opacity", 1);
+      clearTimeout(fading.current);
+      fading.current = window.setTimeout(() => {
+        if (!map.getLayer("roads-fade")) return;
+        map.setPaintProperty("roads-fade", "line-opacity-transition", { duration: FADE_MS });
+        map.setPaintProperty("roads-fade", "line-opacity", 0);
+      }, 40);
+    }
+    colors.current = { view, of: new Map(segments.map((segment) => [segment.id, CONDITION_COLOR[segment.condition]])) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, segments, areaId, hoverId, tripIds]);
+
+  // Where travel is not advised, a white dash walks along the stretch. Still for readers who ask for less motion.
+  const anyAlert = useMemo(() => segments.some((segment) => segment.condition === "Travel Not Advised"), [segments]);
+  useEffect(() => {
+    if (!map || !anyAlert || REDUCED) return;
+    let step = 0;
+    const timer = setInterval(() => {
+      if (document.hidden || !map.getLayer("roads-alert")) return;
+      step = (step + 1) % DASHES.length;
+      map.setPaintProperty("roads-alert", "line-dasharray", DASHES[step]!);
+    }, DASH_MS);
+    return () => clearInterval(timer);
+  }, [map, anyAlert]);
 
   // --- Radar and the two Weather Service pictures ---------------------------------
   const drawn = useRef(new Map<string, string>());
@@ -662,7 +785,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
         if (want) {
           map.addSource(id, want.source);
           map.addLayer(
-            { id, type: "raster", source: id, paint: { "raster-opacity": want.opacity, "raster-fade-duration": 0, "raster-opacity-transition": { duration: 0 } } },
+            { id, type: "raster", source: id, paint: { "raster-opacity": want.opacity, "raster-fade-duration": 0, "raster-opacity-transition": { duration: id.startsWith("radar-") && id !== "radar-live" && !REDUCED ? 300 : 0 } } },
             "counties-fill",
           );
           drawn.current.set(id, key);
@@ -684,9 +807,9 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
     const bounds = new maplibregl.LngLatBounds();
     for (const [lat, lon] of areaPoints) bounds.extend([lon, lat]);
     refit.current = (duration) => {
-      map.resize();
+      map.resize({ keep: true });
       // Room for the town plates at the ends of a route, and for the buttons along the bottom.
-      map.fitBounds(bounds, { padding: { top: 46, bottom: 64, left: 40, right: 40 }, maxZoom: 12, duration });
+      map.fitBounds(bounds, { padding: { top: 46, bottom: 64, left: 40, right: 40 }, maxZoom: 12, duration }, { fit: true });
     };
     refit.current(REDUCED ? 0 : 800);
   }, [map, areaPoints]);
@@ -706,7 +829,23 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
     for (const town of towns) {
       if (!(town.major || halfZoom >= 9 || town.areas.includes(areaId))) continue;
       const mine = town.areas.includes(areaId) || !routed;
-      list.push({ key: `t${town.name}`, className: "town-anchor", html: townHtml(town, mine), lat: town.lat, lon: town.lon, size: [0, 0], z: 1 });
+      const snowy = town.snow !== null && town.snow >= 0.1;
+      list.push({
+        key: `t${town.name}`,
+        className: "town-anchor",
+        html: townHtml(town, mine),
+        lat: town.lat,
+        lon: town.lon,
+        size: [0, 0],
+        z: 1,
+        rank: town.areas.includes(areaId) ? 90 : town.major ? 60 : 45,
+        // The picked route's own towns always show, even beside a crash pin.
+        keep: routed && town.areas.includes(areaId),
+        // The plate's size is not known until it is drawn: near enough from the length of the name.
+        box: [town.name.length * 6.6 + 16 + (snowy ? 36 : 0), 20],
+        lift: -17,
+        plate: true,
+      });
     }
     if (layers.roadwork) {
       for (const event of data.events.filter((e) => !isUrgent(e))) {
@@ -719,6 +858,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
           size: [14, 14],
           opacity: dim(event),
           z: 3,
+          rank: 10,
           label: `Roadwork: ${event.roadway}`,
           onClick: open(
             [event.lon, event.lat],
@@ -744,6 +884,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
           // Hung just under its point, so a report at a town sits below the town's plate, not behind it.
           offset: [0, 23],
           z: 2,
+          rank: 40,
           label: `${report.inches} inches of snow measured, ${report.place}`,
           onClick: open(
             [report.lon, report.lat],
@@ -771,6 +912,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
           size: [34, 20],
           opacity: dim(station),
           z: 3,
+          rank: inArea(station) ? 35 : 30,
           label: `Roadside sensor, ${station.temp} degrees: ${station.name}`,
           onClick: open(
             [station.lon, station.lat],
@@ -795,6 +937,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
         size: [16, 16],
         opacity: dim(sign),
         z: 3,
+        rank: inArea(sign) ? 25 : 20,
         label: `Message board: ${sign.name}`,
         onClick: open(
           [sign.lon, sign.lat],
@@ -835,6 +978,8 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
             size: [24, 24],
             opacity: dim(camera),
             z: 4,
+            rank: inArea(camera) ? 55 : 50,
+            camera: true,
             label: `Camera: ${camera.location}`,
             onClick: () => {
               setTip(null);
@@ -853,6 +998,8 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
             size: [28, 28],
             opacity: group.some(inArea) ? 1 : 0.28,
             z: 4,
+            rank: group.some(inArea) ? 56 : 51,
+            camera: true,
             label: `${group.length} cameras here: zoom in`,
             onClick: () => map?.easeTo({ center: [lon, lat], zoom: Math.min(halfZoom + 2, CLUSTER_BELOW_ZOOM + 0.5), duration: REDUCED ? 0 : 500 }),
           });
@@ -869,6 +1016,8 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
         size: [26, 26],
         opacity: dim(event),
         z: 6,
+        rank: 100,
+        keep: true,
         label: eventLabel(event, now),
         onClick: open(
           [event.lon, event.lat],
@@ -883,7 +1032,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
         ),
       });
     }
-    return list;
+    return declutter(list, halfZoom);
     // `now` moves every minute and would rebuild every pin: a popup reads it when its pin is built.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, data, towns, layers, areaId, halfZoom]);
@@ -1032,6 +1181,18 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
               Back to now
             </button>
           </p>
+        )}
+        {moved && map && (
+          <button
+            type="button"
+            className="map-reset"
+            onClick={() => {
+              setMoved(false);
+              refit.current(REDUCED ? 0 : 600);
+            }}
+          >
+            Reset view
+          </button>
         )}
         {full && (
           <ul className="map-key" aria-label="Road condition colors">

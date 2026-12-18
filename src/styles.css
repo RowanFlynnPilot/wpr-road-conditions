@@ -4612,3 +4612,22 @@ button {
 .map .maplibregl-ctrl-attrib.maplibregl-compact-show:not(:hover):not(:focus-within) .maplibregl-ctrl-attrib-inner {
   display: none;
 }
+
+/* Back to the route the map was framed on, once the reader has moved it. */
+.map-reset {
+  position: absolute;
+  z-index: 1;
+  top: 46px;
+  right: 10px;
+  padding: 6px 12px;
+  background: var(--paper);
+  border: 1px solid var(--slate);
+  border-radius: 999px;
+  color: var(--ink);
+  font: 600 0.78rem var(--sans);
+  cursor: pointer;
+}
+
+.map-reset:hover {
+  border-color: var(--teal-dark);
+}
