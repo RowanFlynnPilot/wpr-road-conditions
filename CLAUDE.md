@@ -341,6 +341,12 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   separately clickable there.
 - The jump bar lists the recap ("Storm so far" or "Last day") and the commutes when they show.
 - New analytics events: `strip_click`, `recap_open`.
+- The recap says which day a past time was (`conditions.whenPast`: "9:31 p.m. yesterday").
+- At 700px and wider a town's measured snow sits in a last "Measured" column of the snow grid
+  (`--snowgrid-measured`); on phones the column has no width and the line runs under the row.
+- `embed-test.html` shows the Option C strip above the main embed.
+- Commutes follow the starting town: checked from Marshfield on Dec 17, 2026 (trip areas carry a
+  strip, so the section needs no special case).
 
 ## Still to decide
 

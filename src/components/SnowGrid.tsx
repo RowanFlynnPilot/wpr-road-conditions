@@ -83,7 +83,12 @@ export function SnowGrid({ towns, places, reports, onRoute, picked, onPick, now 
   const anySnow = every.some((name) => towns[name]!.some((h) => h.snow >= 0.05 || h.ice > 0));
   if (!anySnow || axis.length === 0) return null;
   const anyIce = every.some((name) => towns[name]!.some((h) => h.ice > 0));
-  const columns = { gridTemplateColumns: `var(--snowgrid-name) repeat(${axis.length}, minmax(0, 1fr)) var(--snowgrid-total)` };
+  // Where a town has measured snow, the grid gains a last column for it. It has no width on a
+  // phone (see the stylesheet), where the measurement runs under the row instead.
+  const anyMeasured = names.some((name) => measuredNear(places[name], reports));
+  const columns = {
+    gridTemplateColumns: `var(--snowgrid-name) repeat(${axis.length}, minmax(0, 1fr)) var(--snowgrid-total)${anyMeasured ? " var(--snowgrid-measured)" : ""}`,
+  };
   const midnight = (unix: number) => Number(HOUR_OF_DAY.format(unix * 1000)) === 0;
   const ticked = (unix: number) => Number(HOUR_OF_DAY.format(unix * 1000)) % 6 === 0;
 
@@ -107,6 +112,7 @@ export function SnowGrid({ towns, places, reports, onRoute, picked, onPick, now 
           </span>
         ))}
         <span className="snowgrid__sum">Total</span>
+        {anyMeasured && <span className="snowgrid__sum snowgrid__sum--measured">Measured</span>}
       </div>
       <ul className="snowgrid__rows">
         {names.map((name) => {
@@ -153,9 +159,10 @@ export function SnowGrid({ towns, places, reports, onRoute, picked, onPick, now 
                 {total < 0.1 ? "–" : snowShort(total)}
               </span>
               {measured && (
-                <span className="snowgrid__fallen" aria-hidden="true">
-                  <b className="mono">{measured.inches}″</b> measured {ago(measured.at, now)}
-                  {measured.place && measured.place.toLowerCase() !== name.toLowerCase() && ` · ${measured.place}`}
+                <span className="snowgrid__fallen" aria-hidden="true" title={`Measured ${ago(measured.at, now)}${measured.place ? `, ${measured.place}` : ""}`}>
+                  <b className="mono">{measured.inches}″</b> <span className="snowgrid__word">measured </span>
+                  {ago(measured.at, now)}
+                  {measured.place && measured.place.toLowerCase() !== name.toLowerCase() && <span className="snowgrid__word"> · {measured.place}</span>}
                 </span>
               )}
             </li>
@@ -178,7 +185,7 @@ export function SnowGrid({ towns, places, reports, onRoute, picked, onPick, now 
             <i className="key" style={{ background: ICE }} /> Ice possible
           </span>
         )}
-        {names.some((name) => measuredNear(places[name], reports)) && <span>Measured: reported to the Weather Service within {NEAR_MILES} miles</span>}
+        {anyMeasured && <span>Measured: reported to the Weather Service within {NEAR_MILES} miles</span>}
       </p>
     </div>
   );

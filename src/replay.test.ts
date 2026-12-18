@@ -183,3 +183,13 @@ describe("the headline's slippery line", () => {
     expect(await say(area("north", "Partially Covered"), area("antigo", "Partially Covered"))).toBe("Slippery stretches on US 51 north and WIS 52 to Antigo.");
   });
 });
+
+describe("a past moment", () => {
+  it("names yesterday, and the weekday before that", async () => {
+    const { whenPast } = await import("./conditions");
+    const now = Date.UTC(2026, 11, 18, 3, 30); // Thursday 9:30 p.m. Central
+    expect(whenPast(now / 1000 - 3600, now)).toBe("8:30 p.m.");
+    expect(whenPast(now / 1000 - 23 * 3600, now)).toBe("10:30 p.m. yesterday");
+    expect(whenPast(now / 1000 - 47 * 3600, now)).toBe("10:30 p.m. Tuesday");
+  });
+});

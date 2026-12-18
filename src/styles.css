@@ -3159,6 +3159,7 @@ button {
 .snowgrid {
   --snowgrid-name: 124px;
   --snowgrid-total: 46px;
+  --snowgrid-measured: 118px;
   margin-top: 22px;
   padding-top: 18px;
   border-top: 1px solid var(--rule-soft);
@@ -3239,13 +3240,25 @@ button {
   grid-auto-rows: auto;
 }
 
-/* Snow already measured near the town: a line of its own under the row's squares. */
+/* Snow already measured near the town: on a wide screen a last column beside the total. */
 .snowgrid__fallen {
-  grid-column: 2 / -1;
-  padding: 1px 0 5px;
+  align-self: center;
+  overflow: hidden;
+  padding-left: 12px;
   color: var(--muted);
   font-size: 0.72rem;
   line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.snowgrid__word {
+  display: none;
+}
+
+.snowgrid__axis .snowgrid__sum--measured {
+  padding-left: 12px;
+  text-align: left;
 }
 
 .snowgrid__fallen b {
@@ -3334,6 +3347,22 @@ button {
   .snowgrid {
     --snowgrid-name: 112px;
     --snowgrid-total: 40px;
+    --snowgrid-measured: 0px;
+  }
+
+  /* No room for a column: the measurement is a line of its own under the row's squares. */
+  .snowgrid__fallen {
+    grid-column: 2 / -1;
+    padding: 1px 0 5px;
+    white-space: normal;
+  }
+
+  .snowgrid__word {
+    display: inline;
+  }
+
+  .snowgrid__sum--measured {
+    display: none;
   }
 
   .snowgrid__row {
@@ -4203,6 +4232,10 @@ button {
   flex-wrap: wrap;
   justify-content: center;
   gap: 2px 12px;
+}
+
+.recap__stats .stat__note--day {
+  text-transform: capitalize;
 }
 
 .recap__stats .stat dd:not(.stat__note) {

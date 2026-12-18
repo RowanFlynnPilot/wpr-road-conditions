@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { track } from "../analytics";
-import { CONDITION_COLOR, ago, clock, whenExact } from "../conditions";
+import { CONDITION_COLOR, ago, clock, whenPast } from "../conditions";
 import type { Recap } from "../recap";
 import type { Condition } from "../types";
 
@@ -20,7 +20,7 @@ export function StormRecap({ recap, storm, now }: { recap: Recap; storm: boolean
   const lead =
     recap.phase === "peak"
       ? `Roads are at their worst of the last ${Math.round(span / 3600)} hours right now: ${miles(recap.now.bad)} of ${miles(total)} highway miles are snow covered or slippery.`
-      : `Roads were at their worst about ${whenExact(peak.t, now)}, with ${miles(peak.bad)} of ${miles(total)} highway miles snow covered or slippery. ` +
+      : `Roads were at their worst about ${whenPast(peak.t, now)}, with ${miles(peak.bad)} of ${miles(total)} highway miles snow covered or slippery. ` +
         (recap.phase === "easing" ? `That is down to ${miles(recap.now.bad)} now.` : `It is ${miles(recap.now.bad)} now.`);
   const hits = recap.crashes + recap.closures;
   // Where the worst run sits across the chart, 0 to 1; the label slides with it so it never leaves the card.
@@ -64,7 +64,7 @@ export function StormRecap({ recap, storm, now }: { recap: Recap; storm: boolean
           Worst
         </span>
         <figcaption aria-hidden="true">
-          <span>{clock(first)}</span>
+          <span>{whenPast(first, now)}</span>
           <span>
             {STACK.slice()
               .reverse()
@@ -81,6 +81,7 @@ export function StormRecap({ recap, storm, now }: { recap: Recap; storm: boolean
         <div className="stat stat--hot">
           <dt>Worst so far</dt>
           <dd>{peak.t === runs.at(-1)!.t ? "Right now" : clock(peak.t)}</dd>
+          {whenPast(peak.t, now) !== clock(peak.t) && <dd className="stat__note stat__note--day">{whenPast(peak.t, now).replace(`${clock(peak.t)} `, "")}</dd>}
           <dd className="stat__note">
             {share}% of reported miles off normal{peak.covered >= 1 ? `, ${miles(peak.covered)} mi snow covered or worse` : ""}
           </dd>
@@ -96,7 +97,7 @@ export function StormRecap({ recap, storm, now }: { recap: Recap; storm: boolean
             <dd>{hits}</dd>
             <dd className="stat__note">
               {hits === 0 ? "None reported" : `${recap.crashes} ${recap.crashes === 1 ? "crash" : "crashes"}, ${recap.closures} ${recap.closures === 1 ? "closure" : "closures"}`} since{" "}
-              {whenExact(recap.countedSince, now)}
+              {whenPast(recap.countedSince, now)}
             </dd>
           </div>
         )}

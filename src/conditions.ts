@@ -115,6 +115,12 @@ export function whenExact(unix: number, nowMs: number): string {
   return dayKey(unix) === dayKey(nowMs / 1000) ? clock(unix) : `${clock(unix)} ${weekday(unix)}`;
 }
 
+/** A moment in the last day or so, to the minute: "3:40 p.m." today, "9:31 p.m. yesterday", else the weekday. */
+export function whenPast(unix: number, nowMs: number): string {
+  if (dayKey(unix) === dayKey(nowMs / 1000)) return clock(unix);
+  return `${clock(unix)} ${dayKey(unix) === dayKey(nowMs / 1000 - 86400) ? "yesterday" : weekday(unix)}`;
+}
+
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 export const compass = (degrees: number) => COMPASS[Math.round(degrees / 45) % 8];
 
