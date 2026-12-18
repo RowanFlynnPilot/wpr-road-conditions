@@ -264,6 +264,8 @@ def build_alerts(raw: dict) -> list[dict]:
             "severity": props["severity"],
             "counties": counties,
             "areas": [aid for aid, _, _, area_counties in AREAS if set(area_counties) & set(counties)],
+            # A watch or warning is often issued hours before it takes effect.
+            "starts": props.get("onset") or props.get("effective"),
             "ends": props["ends"] or props["expires"],
             "instruction": props["instruction"],
         })

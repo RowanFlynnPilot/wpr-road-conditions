@@ -1,3 +1,4 @@
+import { useCount } from "../motion";
 import { HOME_TOWN } from "../origin";
 import { CONDITION_COLOR, CONDITION_ORDER, REGION_ID, ago, clock, compass, verdict } from "../conditions";
 import type { Conditions } from "../types";
@@ -79,6 +80,17 @@ const TALLY_WORD: Record<string, string> = {
 };
 
 /** The page in numbers, under the headline. The colored dots are also the key to the route graphic. */
+/** A tally figure that counts to its value; screen readers get the figure itself. */
+function Count({ value }: { value: number }) {
+  const shown = useCount(value);
+  return (
+    <strong>
+      <span aria-hidden="true">{shown}</span>
+      <span className="sr-only">{value}</span>
+    </strong>
+  );
+}
+
 function Tally({ data }: { data: Conditions }) {
   const named = data.areas.filter((area) => area.id !== REGION_ID);
   const counts = CONDITION_ORDER.map((condition) => ({
@@ -92,17 +104,17 @@ function Tally({ data }: { data: Conditions }) {
       {counts.map(({ condition, count }) => (
         <li key={condition}>
           <span className="tally__dot" style={{ background: CONDITION_COLOR[condition] }} aria-hidden="true" />
-          <strong>{count}</strong> {TALLY_WORD[condition]}
+          <Count value={count} /> {TALLY_WORD[condition]}
         </li>
       ))}
       {closures > 0 && (
         <li className="tally__alert">
-          <strong>{closures}</strong> road {closures === 1 ? "closure" : "closures"}
+          <Count value={closures} /> road {closures === 1 ? "closure" : "closures"}
         </li>
       )}
       {crashes > 0 && (
         <li className="tally__alert">
-          <strong>{crashes}</strong> {crashes === 1 ? "crash or incident" : "crashes or incidents"}
+          <Count value={crashes} /> {crashes === 1 ? "crash or incident" : "crashes or incidents"}
         </li>
       )}
     </ul>

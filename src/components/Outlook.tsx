@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import { SnowGrid } from "./SnowGrid";
 import { track } from "../analytics";
 import { WX_LABEL, dayKey, hourLabel, snowAmount, weekday, when } from "../conditions";
-import type { Hour, OddsDay, SnowReport } from "../types";
+import { alertSpans, countyAt, type AlertSpan } from "../county";
+import { useSeen } from "../motion";
+import type { Alert, Hour, OddsDay, SnowReport } from "../types";
 import { SnowflakeIcon, WxIcon } from "./icons";
 
 const CELL = 23; // 36 hours plus the row names fit the page without scrolling on a desktop
@@ -86,6 +88,8 @@ interface Props {
   /** Odds of a heavy snow, by town. */
   odds?: Record<string, OddsDay[]>;
   impact: { day: number; level: string }[];
+  /** Weather Service alerts in coverage; the chart marks the hours one covers the town. */
+  alerts?: Alert[];
   now: number;
 }
 
@@ -193,8 +197,23 @@ function Stats({ hours, now }: { hours: Hour[]; now: number }) {
   );
 }
 
-function Chart({ hours, town }: { hours: Hour[]; town: string }) {
+function Chart({ hours, town, spans, now }: { hours: Hour[]; town: string; spans: AlertSpan[]; now: number }) {
   const width = PAD_X * 2 + hours.length * CELL;
+  // The hour the reader is pointing at (mouse), tapped (touch) or stepped to (arrow keys).
+  const [at, setAt] = useState<number | null>(null);
+  const hourAt = (event: PointerEvent<SVGSVGElement>) => {
+    const left = event.currentTarget.getBoundingClientRect().left;
+    return Math.min(hours.length - 1, Math.max(0, Math.floor((event.clientX - left - PAD_X) / CELL)));
+  };
+  const onKey = (event: KeyboardEvent) => {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (event.key === "Escape") setAt(null);
+    if (!step) return;
+    event.preventDefault();
+    setAt((current) => Math.min(hours.length - 1, Math.max(0, (current ?? (step > 0 ? -1 : hours.length)) + step)));
+  };
+  const read = at === null ? null : hours[at]!;
+  const [plot, seen] = useSeen<HTMLDivElement>();
   const temps = hours.map((h) => h.temp);
   const hi = Math.max(...temps);
   const lo = Math.min(...temps);
@@ -238,8 +257,15 @@ function Chart({ hours, town }: { hours: Hour[]; town: string }) {
     (total >= 0.1 ? `${snowAmount(total)} of snow in total.` : anySnow ? "Only a trace of snow." : "No snow.");
 
   return (
-    <div className="chart" tabIndex={0} role="group" aria-label="Hourly forecast chart, scrollable">
-      <div className="chart__body" style={{ width: width + 92 }}>
+    <div
+      className="chart"
+      tabIndex={0}
+      role="group"
+      aria-label="Hourly forecast chart, scrollable. Left and right arrows read each hour."
+      onKeyDown={onKey}
+      onBlur={() => setAt(null)}
+    >
+      <div className={seen ? "chart__body is-seen" : "chart__body"} style={{ width: width + 92 }} ref={plot}>
         <div className="chart__rows" aria-hidden="true">
           {ROWS.map((row) => (
             <span key={row.label} style={{ top: row.top }}>
@@ -247,7 +273,16 @@ function Chart({ hours, town }: { hours: Hour[]; town: string }) {
             </span>
           ))}
         </div>
-        <svg width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} role="img" aria-label={summary}>
+        <svg
+          width={width}
+          height={HEIGHT}
+          viewBox={`0 0 ${width} ${HEIGHT}`}
+          role="img"
+          aria-label={summary}
+          onPointerMove={(event) => event.pointerType === "mouse" && setAt(hourAt(event))}
+          onPointerLeave={(event) => event.pointerType === "mouse" && setAt(null)}
+          onClick={(event) => setAt(hourAt(event as unknown as PointerEvent<SVGSVGElement>))}
+        >
           <defs>
             <linearGradient id="chart-temp-fill" x1="0" x2="0" y1="0" y2="1">
               <stop offset="0" stopColor="currentColor" stopOpacity="0.16" />
@@ -265,6 +300,13 @@ function Chart({ hours, town }: { hours: Hour[]; town: string }) {
               rx="6"
             />
           ))}
+          {spans.map((span) => (
+            <g key={`${span.event}:${span.from}`} className={span.warning ? "chart__alert chart__alert--warning" : "chart__alert"}>
+              <rect className="chart__alert-wash" x={PAD_X + span.from * CELL} y={0} width={(span.to - span.from) * CELL} height={HEIGHT} />
+              <rect className="chart__alert-cap" x={PAD_X + span.from * CELL} y={0} width={(span.to - span.from) * CELL} height={4} rx="2" />
+            </g>
+          ))}
+          {at !== null && <rect className="chart__cursor" x={PAD_X + at * CELL} y={6} width={CELL} height={HEIGHT - 6} rx="4" />}
           {days.map(({ h, i }) => (
             <g key={h.t}>
               {i > 0 && <line className="chart__midnight" x1={PAD_X + i * CELL} x2={PAD_X + i * CELL} y1={4} y2={HEIGHT} />}
@@ -300,7 +342,7 @@ function Chart({ hours, town }: { hours: Hour[]; town: string }) {
               </text>
             </g>
           )}
-          <path className="chart__temp" d={line} />
+          <path className="chart__temp" d={line} pathLength={1} />
           {labelled.map((i) => {
             const h = hours[i]!;
             const low = i === coldest;
@@ -350,6 +392,7 @@ function Chart({ hours, town }: { hours: Hour[]; town: string }) {
                   width={CELL - 6}
                   height={barHeight(h.snow)}
                   rx="2"
+                  style={{ animationDelay: `${150 + i * 14}ms` }}
                 >
                   <title>{`${hourLabel(h.t)}: ${h.snow < 0.1 ? "under 0.1" : h.snow.toFixed(1)} in. of snow`}</title>
                 </rect>
@@ -367,7 +410,46 @@ function Chart({ hours, town }: { hours: Hour[]; town: string }) {
           })}
         </svg>
       </div>
-      <p className="chart__key">
+      {read && (
+        <p className="chart__key chart__read" aria-live="polite">
+          <strong>{when(read.t, now)}</strong>
+          <span>{WX_LABEL[read.wx]}</span>
+          <span>
+            <b className="mono">{read.temp}°</b>
+            {read.feels < read.temp - 2 && ` feels like ${read.feels}°`}
+          </span>
+          <span>
+            <b className="mono">{read.pop}%</b> chance
+          </span>
+          {read.snow >= 0.01 && (
+            <span>
+              <b className="mono">{read.snow < 0.1 ? "under 0.1″" : `${read.snow.toFixed(1)}″`}</b> snow this hour
+            </span>
+          )}
+          {read.gust !== null && (
+            <span>
+              gusts <b className="mono">{read.gust}</b> mph
+            </span>
+          )}
+          {read.vis !== null && read.vis < 3 && (
+            <span>
+              visibility <b className="mono">{read.vis}</b> mi
+            </span>
+          )}
+          {spans.filter((span) => at! >= span.from && at! < span.to).map((span) => (
+            <span key={span.event} className={span.warning ? "chart__read-alert chart__read-alert--warning" : "chart__read-alert"}>
+              {span.event}
+            </span>
+          ))}
+        </p>
+      )}
+      <p className="chart__key" hidden={read !== null}>
+        {spans.map((span) => (
+          <span key={`${span.event}:${span.from}`}>
+            <i className={span.warning ? "key key--alert key--warning" : "key key--alert"} /> {span.event}
+            {span.to < hours.length ? ` until ${when(span.ends, now)}` : " through these hours"}
+          </span>
+        ))}
         <span>
           <i className="key key--night" /> After dark
         </span>
@@ -378,12 +460,13 @@ function Chart({ hours, town }: { hours: Hour[]; town: string }) {
           </span>
         )}
         <span>Percentages are the highest chance in each three hours</span>
+        <span className="chart__hint">Point at or tap an hour for its figures</span>
       </p>
     </div>
   );
 }
 
-export function Outlook({ towns, start = HOME, onRoute, places, reports = [], odds = {}, impact, now }: Props) {
+export function Outlook({ towns, start = HOME, onRoute, places, reports = [], odds = {}, impact, alerts = [], now }: Props) {
   const names = Object.keys(towns);
   const [picked, setPicked] = useState(start);
   const town = towns[picked] ? picked : towns[HOME] ? HOME : names[0]!;
@@ -427,7 +510,13 @@ export function Outlook({ towns, start = HOME, onRoute, places, reports = [], od
       {/* The storm severity index is read at Wausau only. */}
       {town === HOME && impact.length > 0 && <Impact impact={impact} />}
       <Stats hours={hours} now={now} />
-      <Chart hours={hours} town={town} />
+      <Chart
+        key={town}
+        hours={hours}
+        town={town}
+        spans={alertSpans(alerts, places[town] ? countyAt(places[town].lat, places[town].lon) : null, hours)}
+        now={now}
+      />
       {odds[town] && <Odds days={odds[town]} town={town} now={now} />}
       {names.length > 1 && (
         <SnowGrid

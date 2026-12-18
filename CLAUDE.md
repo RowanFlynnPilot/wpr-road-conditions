@@ -348,6 +348,29 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
 - Commutes follow the starting town: checked from Marshfield on Dec 17, 2026 (trip areas carry a
   strip, so the section needs no special case).
 
+## Basemap, forecast reading, motion (added Dec 17, 2026)
+
+- Basemap (`Basemap.tsx`): OpenFreeMap's vector tiles (`tiles.openfreemap.org/styles/positron`, no
+  key, no request limit), drawn by MapLibre inside the Leaflet map through
+  `@maplibre/maplibre-gl-leaflet`. `basemapStyle.restyle` recolors it to the page's paper, drops street names
+  and leaves out the town names the page draws itself. MapLibre is loaded only when a map is on
+  the page. Without WebGL, or if the style cannot be read, it falls back to OpenStreetMap's raster
+  tiles (`.tiles-base`). The credit line is OpenFreeMap's required wording.
+- CARTO's label-free tiles were rejected: since Sept. 2026 they need a registered key, and their
+  terms count a site with advertising as commercial (1 million tiles a month free).
+- Alerts carry `starts` (the Weather Service's `onset`, else `effective`). The forecast chart
+  washes the hours an alert covers the charted town (`county.alertSpans`; the town's county comes
+  from `county.countyAt` and the county outlines), red for a warning, amber otherwise.
+- Pointing at the chart (or tapping, or the arrow keys when it has focus) reads that hour's
+  figures in the line under it, in place of the key.
+- Motion (`src/motion.ts`): the hero tally counts to its figures (`useCount`); the forecast chart
+  and the recap chart draw when they come into view (`useSeen`, class `is-seen`). If the browser
+  never reports on the element (a background tab), a 1.2 second guard shows the chart anyway.
+  Everything is off under `prefers-reduced-motion`. Scroll-driven CSS animation was not used: the
+  embedded frame never scrolls, so a view timeline would leave lower sections half faded.
+- The dev server sometimes misses a file written twice in quick succession (a blank page with
+  "useCount is not defined"): `touch` the file.
+
 ## Still to decide
 
 - The page posts its height to the parent (`{source: "wpr-road-conditions", height}`); `public/embed.js`
@@ -360,7 +383,6 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   `config.ALERT_REGIONS`) without ever having seen the feed. The fetch prints the real `Regions` values
   in the Actions log; check them and correct the filter.
 
-- Map tiles are OpenStreetMap's public tile server. Fine for launch; a storm-day traffic spike may need a tile provider with a real quota.
 - Sponsor: fill `src/sponsor.ts` once sold.
 
 ## Design system

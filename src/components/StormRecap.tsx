@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { track } from "../analytics";
+import { useSeen } from "../motion";
 import { CONDITION_COLOR, ago, clock, whenPast } from "../conditions";
 import type { Recap } from "../recap";
 import type { Condition } from "../types";
@@ -12,6 +13,7 @@ const miles = (n: number) => Math.round(n).toLocaleString("en-US");
 export function StormRecap({ recap, storm, now }: { recap: Recap; storm: boolean; now: number }) {
   // On a phone the sentence is the recap; the chart and figures open on request.
   const [open, setOpen] = useState(() => !window.matchMedia("(max-width: 699px)").matches);
+  const [figure, seen] = useSeen<HTMLElement>();
   const { runs, peak, total } = recap;
   const first = runs[0]!.t;
   const span = runs.at(-1)!.t - first;
@@ -47,7 +49,7 @@ export function StormRecap({ recap, storm, now }: { recap: Recap; storm: boolean
       )}
       {open && (
         <>
-      <figure className="recap__chart">
+      <figure className={seen ? "recap__chart is-seen" : "recap__chart"} ref={figure}>
         <svg viewBox={`0 0 1000 ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={`Highway miles off normal over the last ${Math.round(span / 3600)} hours. ${lead}`}>
           {runs.map((run, i) => {
             const x = ((run.t - first) / span) * 1000;

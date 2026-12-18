@@ -155,6 +155,8 @@ export interface Alert {
   severity: string;
   counties: string[];
   areas: string[];
+  /** When it takes effect (ISO); absent in data from before this was kept, null when not given. */
+  starts?: string | null;
   ends: string;
   instruction: string | null;
 }

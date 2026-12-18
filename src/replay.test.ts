@@ -193,3 +193,38 @@ describe("a past moment", () => {
     expect(whenPast(now / 1000 - 47 * 3600, now)).toBe("10:30 p.m. Tuesday");
   });
 });
+
+describe("the forecast chart's alert hours", () => {
+  it("places a town in its county and marks the hours an alert covers it", async () => {
+    const { alertSpans, countyAt } = await import("./county");
+    expect(countyAt(44.9591, -89.6301)).toBe("Marathon"); // Wausau
+    expect(countyAt(43.0731, -89.4012)).toBeNull(); // Madison, outside the ten counties
+    const start = Date.UTC(2026, 11, 18, 0, 0) / 1000;
+    const hours = Array.from({ length: 12 }, (_, i) => ({ t: start + i * 3600 })) as never;
+    const iso = (h: number) => new Date((start + h * 3600) * 1000).toISOString();
+    const alert = { event: "Winter Storm Warning", counties: ["Marathon"], starts: iso(3), ends: iso(8) } as never;
+    expect(alertSpans([alert], "Marathon", hours)).toMatchObject([{ from: 3, to: 8, warning: true }]);
+    expect(alertSpans([alert], "Portage", hours)).toEqual([]);
+    expect(alertSpans([alert], null, hours)).toEqual([]);
+    // No start kept (older data): in effect from the first hour; an end past the chart runs to its edge.
+    const open = { event: "Winter Weather Advisory", counties: ["Marathon"], ends: iso(40) } as never;
+    expect(alertSpans([open], "Marathon", hours)).toMatchObject([{ from: 0, to: 12, warning: false }]);
+  });
+});
+
+describe("the basemap style", () => {
+  it("drops street names and the page's own towns, and keeps other places", async () => {
+    const { restyle } = await import("./basemapStyle");
+    const style = {
+      layers: [
+        { id: "background", type: "background", paint: { "background-color": "#fff" } },
+        { id: "highway-name-major", type: "symbol" },
+        { id: "label_town", type: "symbol", filter: ["==", "class", "town"] },
+      ],
+    };
+    const out = restyle(style, ["Wausau"]);
+    expect(out.layers.map((l) => l.id)).toEqual(["background", "label_town"]);
+    expect(out.layers[0]!.paint!["background-color"]).toBe("#f3eee3");
+    expect(JSON.stringify(out.layers[1]!.filter)).toContain("Wausau");
+  });
+});

@@ -220,6 +220,7 @@ def test_alerts_match_on_same_codes(data):
     assert alert["counties"] == ["Lincoln", "Marathon", "Oneida"]
     assert "fox-valley" not in alert["areas"] and "county" in alert["areas"]
     assert alert["ends"] == "2026-12-12T06:00:00-06:00"
+    assert "starts" in alert  # None when the Weather Service gives no onset
 
 
 @pytest.mark.parametrize("name, expected", [

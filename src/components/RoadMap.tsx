@@ -1,5 +1,6 @@
 import L, { type LatLngBoundsExpression } from "leaflet";
 import { conditionOf, frames, nearest } from "../replay";
+import { Basemap } from "./Basemap";
 import { Replay } from "./Replay";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -358,6 +359,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
     }
     return [...seen.values()];
   }, [data.areas]);
+  const townNames = useMemo(() => towns.map((town) => town.name), [towns]);
   const [layers, setLayers] = useState<Record<Layer, boolean>>({
     // Radar starts on when there is something to see.
     radar: data.alerts.length > 0 || (data.outlook?.[0]?.snow ?? 0) > 0,
@@ -453,11 +455,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
           zoomSnap={0.25}
           className="map"
         >
-          <TileLayer
-            className="tiles-base"
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          />
+          <Basemap ownTowns={townNames} />
           {layers.impact && available.impact && (
             <ImageOverlay
               // A new picture each hour at most: the index is issued a few times a day.

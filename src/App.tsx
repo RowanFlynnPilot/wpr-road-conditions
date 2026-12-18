@@ -365,6 +365,7 @@ export function App() {
           reports={data.snowReports}
           odds={data.snowOdds?.towns}
           impact={data.impact}
+          alerts={data.alerts}
           now={now}
         />
       )}
