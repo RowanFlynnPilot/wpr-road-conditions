@@ -5,15 +5,19 @@ const WEEKDAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", 
 const localHour = (unix: number) => Number(HOUR_OF_DAY.format(unix * 1000));
 const isWeekend = (unix: number) => ["Sat", "Sun"].includes(WEEKDAY.format(unix * 1000));
 
-/** The hours most people drive to and from work. */
-const DRIVES = [
+/** The hours most people drive to and from work, and on a weekend the middle of the morning and afternoon. */
+const WORKDAY = [
   { hour: 7, kind: "morning" as const },
   { hour: 17, kind: "evening" as const },
+];
+const WEEKEND = [
+  { hour: 9, kind: "weekend-morning" as const },
+  { hour: 15, kind: "weekend-afternoon" as const },
 ];
 const WET = 0.05;
 
 export interface Commute {
-  kind: "morning" | "evening";
+  kind: "morning" | "evening" | "weekend-morning" | "weekend-afternoon";
   t: number;
   /** Heaviest snowfall at that hour along the route, inches an hour. */
   snow: number;
@@ -50,15 +54,15 @@ export function weatherFlags(hours: Hour[], where: string): string[] {
 }
 
 /**
- * The next two weekday drive times (7 a.m., 5 p.m.) and the forecast for them along a route's
+ * The next two drive times (7 a.m. and 5 p.m. on a weekday, 9 a.m. and 3 p.m. on a weekend) and the forecast for them along a route's
  * towns. Weather only: nobody forecasts the roads. `towns` maps each town on the route to its hours.
  */
 export function commutes(towns: Record<string, Hour[]>, nowSec: number): Commute[] {
   const names = Object.keys(towns).filter((name) => towns[name]!.length > 0);
   if (names.length === 0) return [];
   const slots = towns[names[0]!]!
-    .filter((h) => h.t > nowSec && !isWeekend(h.t))
-    .flatMap((h) => DRIVES.filter((d) => d.hour === localHour(h.t)).map((d) => ({ t: h.t, kind: d.kind })))
+    .filter((h) => h.t > nowSec)
+    .flatMap((h) => (isWeekend(h.t) ? WEEKEND : WORKDAY).filter((d) => d.hour === localHour(h.t)).map((d) => ({ t: h.t, kind: d.kind })))
     .slice(0, 2);
   return slots.flatMap((slot) => {
     const met = names.flatMap((name) => towns[name]!.filter((h) => h.t === slot.t));

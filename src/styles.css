@@ -4070,6 +4070,42 @@ button {
   white-space: nowrap;
 }
 
+/* The sponsor: a lockup of its own where there is room, a few words in the kicker on a phone. */
+.ticker__sponsor {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  gap: 1px;
+  max-width: 220px;
+  padding-right: 14px;
+  border-right: 1px solid var(--rule);
+  text-align: right;
+}
+
+.ticker__sponsor span {
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.ticker__sponsor b {
+  font-family: var(--serif);
+  font-size: 1.02rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.ticker__sponsor img {
+  max-width: 160px;
+  max-height: 44px;
+}
+
+.ticker__by {
+  display: none;
+}
+
 .ticker__go {
   flex: none;
   padding: 8px 14px;
@@ -4104,8 +4140,13 @@ button {
     padding: 7px 11px;
   }
 
-  .ticker__go span {
+  .ticker__go span,
+  .ticker__sponsor {
     display: none;
+  }
+
+  .ticker__by {
+    display: inline;
   }
 }
 
@@ -4231,8 +4272,7 @@ button {
 
 .commute__flags {
   margin: 10px 0 0;
-  padding: 9px 0 0 18px;
-  border-top: 1px solid var(--rule-soft);
+  padding: 0 0 0 18px;
   color: var(--slate);
   font-size: 0.84rem;
   line-height: 1.4;
@@ -4244,9 +4284,28 @@ button {
   font-size: 0.78rem;
 }
 
+/* On a phone the two drives stay side by side, each as a short column. */
 @media (max-width: 699px) {
   .commute__cards {
-    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .commute__card {
+    padding: 11px 12px 12px;
+  }
+
+  .commute__card h3 {
+    font-size: 0.82rem;
+  }
+
+  .commute__words {
+    font-size: 1.08rem;
+  }
+
+  .commute__facts {
+    display: grid;
+    gap: 2px;
+    font-size: 0.78rem;
   }
 }
 

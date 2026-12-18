@@ -55,11 +55,17 @@ export function StatusStrip({ data, now }: { data: Conditions | null; now: numbe
         <span className="ticker__kicker">
           Road conditions · {stale && "as of "}
           {clock(data.generatedAt)}
-          {ACTIVE_SPONSOR && <> · Presented by {ACTIVE_SPONSOR.name}</>}
+          {ACTIVE_SPONSOR && <span className="ticker__by"> · Presented by {ACTIVE_SPONSOR.name}</span>}
         </span>
         <strong>{v.headline}</strong>
         {counts.length > 0 && <span className="ticker__counts">{counts.join(" · ")}</span>}
       </span>
+      {ACTIVE_SPONSOR && (
+        <span className="ticker__sponsor">
+          <span>Presented by</span>
+          {ACTIVE_SPONSOR.logoUrl ? <img src={ACTIVE_SPONSOR.logoUrl} alt={ACTIVE_SPONSOR.name} /> : <b>{ACTIVE_SPONSOR.name}</b>}
+        </span>
+      )}
       <span className="ticker__go">
         Live map <span>and cameras</span>
       </span>

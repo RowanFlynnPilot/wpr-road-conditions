@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { track } from "../analytics";
 import { CONDITION_COLOR, ago, clock, whenExact } from "../conditions";
 import type { Recap } from "../recap";
 import type { Condition } from "../types";
@@ -8,6 +10,8 @@ const miles = (n: number) => Math.round(n).toLocaleString("en-US");
 
 /** The last day on the region's highways: how bad it got, when, and what it left. */
 export function StormRecap({ recap, storm, now }: { recap: Recap; storm: boolean; now: number }) {
+  // On a phone the sentence is the recap; the chart and figures open on request.
+  const [open, setOpen] = useState(() => !window.matchMedia("(max-width: 699px)").matches);
   const { runs, peak, total } = recap;
   const first = runs[0]!.t;
   const span = runs.at(-1)!.t - first;
@@ -28,6 +32,21 @@ export function StormRecap({ recap, storm, now }: { recap: Recap; storm: boolean
         <p className="section__note">Central Wisconsin · as 511 reported it</p>
       </div>
       <p className="recap__lead">{lead}</p>
+      {!open && (
+        <button
+          type="button"
+          className="snowgrid__more"
+          aria-expanded="false"
+          onClick={() => {
+            track("recap_open");
+            setOpen(true);
+          }}
+        >
+          Show the day's chart and figures
+        </button>
+      )}
+      {open && (
+        <>
       <figure className="recap__chart">
         <svg viewBox={`0 0 1000 ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={`Highway miles off normal over the last ${Math.round(span / 3600)} hours. ${lead}`}>
           {runs.map((run, i) => {
@@ -92,6 +111,8 @@ export function StormRecap({ recap, storm, now }: { recap: Recap; storm: boolean
           </div>
         )}
       </dl>
+        </>
+      )}
     </section>
   );
 }

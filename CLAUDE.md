@@ -333,7 +333,14 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   steps are the service's legend; under 0.4 inch draws nothing.
 - `?card` in a storm warning leads with the warning and adds "Snow measured so far"; it then shows
   three routes, not five, to fit the square.
-- New analytics event: `strip_click`.
+- On a weekend the commute section becomes "The next drives": 9 a.m. and 3 p.m. Warnings both
+  drives share are listed once under the cards. On phones the two cards stay side by side.
+- On phones the recap opens as its sentence alone, with "Show the day's chart and figures".
+- The strip shows a "Presented by" lockup beside the button when `sponsor.ts` is filled (a few words
+  in the kicker on phones); `?strip&demo` previews it. The strip is one link, so the sponsor is not
+  separately clickable there.
+- The jump bar lists the recap ("Storm so far" or "Last day") and the commutes when they show.
+- New analytics events: `strip_click`, `recap_open`.
 
 ## Still to decide
 

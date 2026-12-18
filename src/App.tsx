@@ -239,6 +239,7 @@ export function App() {
   const driveTowns = onRoute.length ? onRoute : towns?.[origin] ? [origin] : [];
   const drives = towns ? commutes(Object.fromEntries(driveTowns.map((name) => [name, towns[name]!])), now / 1000) : [];
   const day = recap(raw, now / 1000);
+  const storming = stormAlert(data.alerts) !== null || (data.snowReports?.length ?? 0) > 0;
   const stale = now / 1000 - data.generatedAt > STALE_SECONDS;
   const daylight = now / 1000 >= data.sun.rise && now / 1000 < data.sun.set;
 
@@ -250,6 +251,8 @@ export function App() {
         {[
           ["Routes", ".routes-section"],
           ["Map", "#map-title"],
+          ...(day ? [[storming ? "Storm so far" : "Last day", "#recap-title"]] : []),
+          ...(drives.length ? [[drives.some((d) => d.kind.startsWith("weekend")) ? "Next drives" : "Commutes", "#commute-title"]] : []),
           ...(towns ? [["Plan a trip", "#trip-title"], ["Forecast", "#outlook-title"]] : []),
           ...(mine.events.length ? [["Incidents", "#events-title"]] : []),
           ...(mine.cameras.length ? [["Cameras", "#cameras-title"]] : []),
@@ -334,7 +337,7 @@ export function App() {
         onCamera={openCamera}
       />
       </div>
-      {day && <StormRecap recap={day} storm={stormAlert(data.alerts) !== null || (data.snowReports?.length ?? 0) > 0} now={now} />}
+      {day && <StormRecap recap={day} storm={storming} now={now} />}
       <Commute drives={drives} label={onRoute.length ? area.label : origin} now={now} />
       {towns && (
         <TripPlanner

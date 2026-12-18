@@ -166,9 +166,9 @@ describe("commutes", () => {
     expect(evening.flags[1]).toMatch(/Wind chill near -22° on this drive: exposed skin/);
   });
 
-  it("skips the weekend and says nothing on a calm, mild hour", () => {
-    const friday = commutes({ Wausau: calm }, NOON + 30 * 3600); // Friday 6 p.m.: nothing left before Saturday
-    expect(friday).toEqual([]);
+  it("turns to mid-morning and mid-afternoon on a weekend, and says nothing on a calm, mild hour", () => {
+    const friday = commutes({ Wausau: calm }, NOON + 30 * 3600); // Friday 6 p.m.: Saturday is next
+    expect(friday.map((c) => [c.kind, (c.t - NOON) / 3600])).toEqual([["weekend-morning", 45]]);
     expect(weatherFlags([hour(0)], "on this drive")).toEqual([]);
   });
 });
