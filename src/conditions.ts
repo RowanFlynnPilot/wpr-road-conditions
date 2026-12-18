@@ -152,11 +152,20 @@ const list = (items: string[]) => {
   return items.length < 3 ? items.join(" and ") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 };
 
+// A county is somewhere you are in, a highway something you are on:
+// "Slippery stretches in Marathon County and on WIS 52 to Antigo."
+const COUNTY_NAME = "Marathon County";
+const slippery = (names: string[]) => {
+  if (!names.includes(COUNTY_NAME)) return `Slippery stretches on ${list(names)}.`;
+  const roads = names.filter((name) => name !== COUNTY_NAME);
+  return `Slippery stretches in ${COUNTY_NAME}${roads.length ? ` and on ${list(roads)}` : ""}.`;
+};
+
 /** The ten-county view: every highway, no line of travel, and no card-level forecast. */
 export const REGION_ID = "region";
 
 const ROUTE_NAME: Record<string, string> = {
-  county: "Marathon County",
+  county: COUNTY_NAME,
   south: "I-39 south",
   north: "US 51 north",
   west: "WIS 29 west",
@@ -223,7 +232,7 @@ export function verdict(areas: Area[], events: RoadEvent[], outlook: Hour[] | nu
     headline = `Snow covers parts of ${list(covered)}.`;
   } else if (partly.length) {
     level = "caution";
-    headline = `Slippery stretches on ${list(partly)}.`;
+    headline = slippery(partly);
   } else if (urgent.length) {
     level = "caution";
     headline = reporting ? "Roads are in good shape, with trouble spots." : "Crashes or closures are reported on area highways.";
@@ -231,7 +240,7 @@ export function verdict(areas: Area[], events: RoadEvent[], outlook: Hour[] | nu
 
   const parts: string[] = [];
   if (tna.length && covered.length) parts.push(`Snow covers parts of ${list(covered)}.`);
-  if ((tna.length || covered.length) && partly.length) parts.push(`Slippery stretches on ${list(partly)}.`);
+  if ((tna.length || covered.length) && partly.length) parts.push(slippery(partly));
   if (closures) parts.push(`${closures} road ${closures === 1 ? "closure" : "closures"} reported.`);
   if (crashes) parts.push(`${crashes} ${crashes === 1 ? "crash or incident" : "crashes or incidents"} reported.`);
   if (outlook) {

@@ -172,3 +172,14 @@ describe("commutes", () => {
     expect(weatherFlags([hour(0)], "on this drive")).toEqual([]);
   });
 });
+
+describe("the headline's slippery line", () => {
+  const area = (id: string, worst: string) => ({ id, label: id, worst }) as unknown as import("./types").Area;
+  const say = async (...areas: import("./types").Area[]) => (await import("./conditions")).verdict(areas, [], null, 0).headline;
+
+  it("says in the county and on a highway", async () => {
+    expect(await say(area("county", "Partially Covered"), area("antigo", "Partially Covered"))).toBe("Slippery stretches in Marathon County and on WIS 52 to Antigo.");
+    expect(await say(area("county", "Partially Covered"), area("north", "Normal"))).toBe("Slippery stretches in Marathon County.");
+    expect(await say(area("north", "Partially Covered"), area("antigo", "Partially Covered"))).toBe("Slippery stretches on US 51 north and WIS 52 to Antigo.");
+  });
+});
