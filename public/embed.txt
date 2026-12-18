@@ -19,6 +19,16 @@ saving (the editor stripped the script tag). The frame scrolls inside itself.
 <iframe title="Road conditions for Marathon County and the highways out of Wausau" src="https://rowanflynnpilot.github.io/wpr-road-conditions/" style="width:100%;border:0;" height="1400" loading="lazy"></iframe>
 
 ============================================================
+OPTION C - Status strip for the front page or a sidebar
+One line: the headline, how many routes are slippery, and a button to the full
+tool. No script tag. Replace PASTE-ARTICLE-ADDRESS with the address of the WPR
+article that holds the full tool (it must be on wausaupilotandreview.com), so a
+click opens that article. Without it, a click opens the tool on its own page.
+============================================================
+
+<iframe title="Road conditions right now" src="https://rowanflynnpilot.github.io/wpr-road-conditions/?strip&amp;to=PASTE-ARTICLE-ADDRESS" style="width:100%;border:0;" height="120" loading="lazy"></iframe>
+
+============================================================
 NOTES
 ============================================================
 

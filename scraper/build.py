@@ -23,6 +23,8 @@ from .config import (
     HISTORY_COARSE_SECONDS,
     HISTORY_FULL_SECONDS,
     HISTORY_SECONDS,
+    SNOW_ODDS_BANDS,
+    SNOW_ODDS_KEEP_SECONDS,
     NEARBY_CAMERA_COUNT,
     NEARBY_CAMERA_MILES,
     TREND_MIN_MILES,
@@ -478,6 +480,34 @@ def build_snow_reports(raw: dict, now: int) -> list[dict]:
     return reports[:SNOW_REPORT_LIMIT]
 
 
+def build_incidents(previous: dict | None, events: list[dict], now: int) -> dict:
+    """Every crash and unplanned closure seen in the last day, for the page's recap. Nothing is
+    stored: the list is carried forward from the last published run. `since` is how far back the
+    list really reaches, so the page never claims a full day it did not watch."""
+    log = (previous or {}).get("incidents") or {}
+    floor = now - HISTORY_SECONDS
+    seen = {item["id"]: item for item in log.get("items", []) if int(item["t"]) >= floor}
+    for event in events:
+        urgent = not event["planned"] and (event["fullClosure"] or event["type"] == "accidentsAndIncidents")
+        if urgent and event["id"] not in seen:
+            seen[event["id"]] = {
+                "id": event["id"], "t": now, "kind": "closure" if event["fullClosure"] else "crash",
+                "roadway": event["roadway"], "county": event["county"],
+            }
+    return {"since": max(int(log.get("since", now)), floor), "items": sorted(seen.values(), key=lambda item: item["t"])}
+
+
+def build_snow_odds(raw: dict | None, previous: dict | None, now: int) -> dict | None:
+    """This run's odds of a heavy snow, or the last run's carried forward: the fetch only asks
+    every few hours. None once what we have is too old to show."""
+    if raw:
+        return {"fetched": now, "towns": weather.build_snow_odds(raw, STOPS, SNOW_ODDS_BANDS)}
+    kept = (previous or {}).get("snowOdds")
+    if kept and now - int(kept.get("fetched", 0)) <= SNOW_ODDS_KEEP_SECONDS:
+        return kept
+    return None
+
+
 def _segment_snapshot(segments: list[dict]) -> dict[str, int]:
     """Each stretch's condition as its place in CONDITIONS (-1 with no report), so the page
     can tell worse from better for a trip that is not one of the areas."""
@@ -621,4 +651,6 @@ def build(
         "travelTimes": build_travel_times(extras["travel"], now) if extras.get("travel") else [],
         "notices": build_notices(extras["notices"]) if extras.get("notices") else [],
         "snowReports": build_snow_reports(extras["snow"], now) if extras.get("snow") else [],
+        "incidents": build_incidents(extras.get("previous"), built_events, now),
+        "snowOdds": build_snow_odds(extras.get("odds"), extras.get("previous"), now),
     }

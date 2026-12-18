@@ -1,6 +1,7 @@
 // Plans a drive between any two towns the routes stop at. Pure: no React, no clock.
 // The routes meet at Wausau (and at Stevens Point), so a trip is the shortest walk
 // through the towns, one route leg at a time.
+import { weatherFlags } from "./commute";
 import { CONDITION_ORDER } from "./conditions";
 import type { Area, Condition, Hour, RoadEvent } from "./types";
 
@@ -284,12 +285,12 @@ export function tripFlags(trip: Trip, from: string): string[] {
   }
   const freeze = met.find((stop) => stop.hour.temp <= 32);
   if (met[0]!.hour.temp > 32 && freeze) flags.push(`Temperatures fall to freezing by ${freeze.town}: wet pavement can ice over.`);
-  const gusty = met.filter((stop) => stop.hour.gust !== null).reduce<(typeof met)[number] | null>((a, b) => (!a || b.hour.gust! > a.hour.gust! ? b : a), null);
-  if (gusty && gusty.hour.gust! >= 35) {
-    const snowing = met.some((stop) => stop.hour.snow >= WET);
-    flags.push(`Gusts near ${gusty.hour.gust} mph around ${gusty.town}${snowing ? ": blowing snow can cut visibility" : ""}.`);
+  // Wind, wind chill and visibility, each named for the town where it is worst.
+  const hours = met.map((stop) => stop.hour);
+  const at = (pick: (stop: (typeof met)[number]) => number) => `around ${met.reduce((a, b) => (pick(b) > pick(a) ? b : a)).town}`;
+  for (const flag of weatherFlags(hours, "\u0000")) {
+    const where = flag.startsWith("Gusts") ? at((s) => s.hour.gust ?? 0) : flag.startsWith("Wind chill") ? at((s) => -s.hour.feels) : at((s) => -(s.hour.vis ?? 99));
+    flags.push(flag.replace("\u0000", where));
   }
-  const murky = met.find((stop) => stop.hour.vis !== null && stop.hour.vis < 1);
-  if (murky) flags.push(`Visibility under a mile is forecast around ${murky.town}.`);
   return flags;
 }

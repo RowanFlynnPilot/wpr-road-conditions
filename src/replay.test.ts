@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { conditionOf, frameWords, frames, nearest, shareWords } from "./replay";
 import { measuredNear } from "./components/SnowGrid";
-import type { SnowReport } from "./types";
+import type { Hour, SnowReport } from "./types";
+import { recap } from "./recap";
+import { commuteWords, commutes, weatherFlags } from "./commute";
 import type { Conditions, Segment } from "./types";
 
 const segment = (id: number, miles: number, areas: string[]) => ({ id, miles, areas }) as Segment;
@@ -103,5 +105,70 @@ describe("measured snow near a town", () => {
   it("is undefined with nothing near, or no place", () => {
     expect(measuredNear(WAUSAU, [report(45.18, -89.68, 300, 6)])).toBeUndefined();
     expect(measuredNear(undefined, [report(44.96, -89.63, 300, 6)])).toBeUndefined();
+  });
+});
+
+describe("the last day's recap", () => {
+  const big = [segment(1, 100, ["region"]), segment(2, 300, ["region"])];
+  const day = (incidents?: Conditions["incidents"]) => ({ history: HISTORY, segments: big, incidents, snowReports: [] });
+
+  it("finds the worst run, when trouble began and how it stands now", () => {
+    const r = recap(day(), 100_000)!;
+    expect(r.total).toBe(400);
+    expect(r.peak).toEqual({ t: 100_000, bad: 400, covered: 400 });
+    expect(r.began).toBe(100_000 - 3 * 3600);
+    expect(r.phase).toBe("peak");
+  });
+
+  it("says easing once well under the peak", () => {
+    const history = [...HISTORY!, run(-1, { "1": 0, "2": 0 }), run(-2, { "1": 1, "2": 0 })];
+    const r = recap({ ...day(), history }, 100_000 + 2 * 3600)!;
+    expect(r.peak.t).toBe(100_000);
+    expect(r.now.bad).toBe(100);
+    expect(r.phase).toBe("easing");
+  });
+
+  it("counts crashes only as far back as the log reaches, and not at all under an hour", () => {
+    const items = [
+      { id: 1, t: 99_000, kind: "crash" as const, roadway: "US-51", county: null },
+      { id: 2, t: 99_500, kind: "closure" as const, roadway: "WI-29", county: null },
+    ];
+    const r = recap(day({ since: 90_000, items }), 100_000)!;
+    expect([r.crashes, r.closures, r.countedSince]).toEqual([1, 1, 90_000]);
+    expect(recap(day({ since: 99_000, items }), 100_000)!.countedSince).toBeNull();
+  });
+
+  it("is null on a quiet day", () => {
+    expect(recap({ ...day(), segments: [segment(1, 5, ["region"])] }, 100_000)).toBeNull();
+  });
+});
+
+describe("commutes", () => {
+  // Thursday, Dec 17, 2026, noon Central is 18:00 UTC.
+  const NOON = Date.UTC(2026, 11, 17, 18) / 1000;
+  const hour = (i: number, more: Partial<Hour> = {}): Hour => ({ t: NOON + i * 3600, temp: 20, feels: 12, pop: 0, snow: 0, ice: 0, wind: 5, gust: 10, vis: 10, wx: "cloudy", day: true, ...more });
+  const calm = Array.from({ length: 48 }, (_, i) => hour(i));
+
+  it("picks the next two weekday drive times in Central time", () => {
+    const list = commutes({ Wausau: calm }, NOON + 60);
+    expect(list.map((c) => [c.kind, (c.t - NOON) / 3600])).toEqual([["evening", 5], ["morning", 19]]);
+    expect(commuteWords(list[0]!)).toBe("No snow in the forecast");
+  });
+
+  it("takes the worst of the route's towns and adds up the snow before then", () => {
+    const north = calm.map((h, i) => (i >= 2 && i <= 5 ? { ...h, snow: 0.6, gust: 28, feels: -22 } : h));
+    const evening = commutes({ Wausau: calm, Minocqua: north }, NOON + 60)[0]!;
+    expect(evening.snow).toBe(0.6);
+    expect(evening.fresh).toBeCloseTo(1.8);
+    expect(evening.freshTown).toBe("Minocqua");
+    expect(commuteWords(evening)).toBe("Heavy snow falling");
+    expect(evening.flags[0]).toMatch(/Gusts near 28 mph with snow on this drive/);
+    expect(evening.flags[1]).toMatch(/Wind chill near -22° on this drive: exposed skin/);
+  });
+
+  it("skips the weekend and says nothing on a calm, mild hour", () => {
+    const friday = commutes({ Wausau: calm }, NOON + 30 * 3600); // Friday 6 p.m.: nothing left before Saturday
+    expect(friday).toEqual([]);
+    expect(weatherFlags([hour(0)], "on this drive")).toEqual([]);
   });
 });

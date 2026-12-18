@@ -2,7 +2,7 @@ import { useState } from "react";
 import { SnowGrid } from "./SnowGrid";
 import { track } from "../analytics";
 import { WX_LABEL, dayKey, hourLabel, snowAmount, weekday, when } from "../conditions";
-import type { Hour, SnowReport } from "../types";
+import type { Hour, OddsDay, SnowReport } from "../types";
 import { SnowflakeIcon, WxIcon } from "./icons";
 
 const CELL = 23; // 36 hours plus the row names fit the page without scrolling on a desktop
@@ -83,11 +83,53 @@ interface Props {
   places: Record<string, { lat: number; lon: number }>;
   /** Snow measured on the ground in the last two days. */
   reports?: SnowReport[];
+  /** Odds of a heavy snow, by town. */
+  odds?: Record<string, OddsDay[]>;
   impact: { day: number; level: string }[];
   now: number;
 }
 
 const HOME = "Wausau";
+
+const BAND = { slight: "10 to 39%", moderate: "40 to 69%", high: "70% or more" } as const;
+const PIPS = { slight: 1, moderate: 2, high: 3 } as const;
+
+/** The Weather Prediction Center's odds of 4, 8 and 12 inches for a town, a day at a time. */
+function Odds({ days, town, now }: { days: OddsDay[]; town: string; now: number }) {
+  const ahead = days.filter((day) => day.end * 1000 > now && Object.keys(day.odds).length > 0);
+  if (ahead.length === 0) return null;
+  return (
+    <div className="odds">
+      <h3>Odds of a heavy snow in {town}</h3>
+      <ul>
+        {ahead.map((day) => (
+          <li key={day.start}>
+            <span className="odds__day">
+              {day.start * 1000 <= now ? "Through" : `${when(day.start, now)} to`} {when(day.end, now)}
+            </span>
+            {(["4", "8", "12"] as const).flatMap((inches) => {
+              const band = day.odds[inches];
+              return band
+                ? [
+                    <span key={inches} className="odds__chip">
+                      <b className="mono">{inches}″+</b>
+                      <span className="odds__pips" aria-hidden="true">
+                        {[1, 2, 3].map((pip) => (
+                          <i key={pip} className={pip <= PIPS[band] ? "on" : undefined} />
+                        ))}
+                      </span>
+                      {BAND[band]}
+                    </span>,
+                  ]
+                : [];
+            })}
+          </li>
+        ))}
+      </ul>
+      <p>Chance of at least that much snow in the period · Weather Prediction Center</p>
+    </div>
+  );
+}
 
 function Stats({ hours, now }: { hours: Hour[]; now: number }) {
   const next = hours.slice(0, 24);
@@ -341,7 +383,7 @@ function Chart({ hours, town }: { hours: Hour[]; town: string }) {
   );
 }
 
-export function Outlook({ towns, start = HOME, onRoute, places, reports = [], impact, now }: Props) {
+export function Outlook({ towns, start = HOME, onRoute, places, reports = [], odds = {}, impact, now }: Props) {
   const names = Object.keys(towns);
   const [picked, setPicked] = useState(start);
   const town = towns[picked] ? picked : towns[HOME] ? HOME : names[0]!;
@@ -386,6 +428,7 @@ export function Outlook({ towns, start = HOME, onRoute, places, reports = [], im
       {town === HOME && impact.length > 0 && <Impact impact={impact} />}
       <Stats hours={hours} now={now} />
       <Chart hours={hours} town={town} />
+      {odds[town] && <Odds days={odds[town]} town={town} now={now} />}
       {names.length > 1 && (
         <SnowGrid
           towns={towns}

@@ -171,6 +171,24 @@ export interface SnowReport {
   source: string;
 }
 
+export interface Incident {
+  id: number;
+  /** When a run first saw it, unix. */
+  t: number;
+  kind: "crash" | "closure";
+  roadway: string;
+  county: string | null;
+}
+
+export type OddsBand = "slight" | "moderate" | "high";
+
+/** One forecast day (6 p.m. to 6 p.m. Central) and the odds of at least that many inches, by inches. */
+export interface OddsDay {
+  start: number;
+  end: number;
+  odds: Partial<Record<"4" | "8" | "12", OddsBand>>;
+}
+
 export interface Conditions {
   generatedAt: number;
   /** False when 511 is reporting no winter road conditions at all. */
@@ -193,6 +211,10 @@ export interface Conditions {
   impact: { day: number; level: string }[];
   /** Snow measured on the ground and reported to the Weather Service in the last two days. */
   snowReports?: SnowReport[];
+  /** Crashes and unplanned closures first seen in the last day; `since` is how far back the list reaches. */
+  incidents?: { since: number; items: Incident[] };
+  /** Weather Prediction Center odds of a heavy snow, by town; null when unavailable. */
+  snowOdds?: { fetched: number; towns: Record<string, OddsDay[]> } | null;
   stations: Station[];
   signs: Sign[];
   travelTimes: TravelTime[];

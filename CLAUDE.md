@@ -302,6 +302,39 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
 - Snow report pins hang just under their point so one at a town sits below the town's plate. On
   phones the radar play button and the two-finger hint are lifted clear of the two-line map credit.
 
+## Front page strip, recap, commutes, odds (added Dec 17, 2026)
+
+- `?strip` (`StatusStrip.tsx`) is the report as one line for the front page or a sidebar: headline,
+  routes by condition, a button. The whole strip is a link (`target="_top"`) to `?to=` when that is
+  an https address on wausaupilotandreview.com, else to the tool's own page; anything else in `to`
+  is ignored. It fills its frame (120px in `embed.txt`, Option C, iframe only), never shows the
+  skeleton or an error, and tracks `strip_click`. Not yet pasted into WordPress.
+- "The storm so far" (`src/recap.ts`, `StormRecap.tsx`, under the map): region-wide, from `history`:
+  the worst run of the day, miles off normal now, and whether it is easing. Titled "The last day on
+  the roads" without a storm warning or snow reports. Hidden when the replay would be (under two
+  hours of history) or the worst was under 15 miles.
+- `incidents` ({since, items}): every crash and unplanned closure first seen in the last day,
+  carried forward from the last published run like `history` (`build.build_incidents`). `since` is
+  how far back the list really reaches; the recap quotes it and shows no count under an hour.
+- "The next commutes" (`src/commute.ts`, `Commute.tsx`): the next two weekday 7 a.m. and 5 p.m.
+  hours for the route's towns (the worst of them), with new snow before then. Weather only, and the
+  section says so. Nothing shows when no weekday drive time is inside the forecast (Friday night).
+- `commute.weatherFlags` words blowing snow (gusts of 25 mph with snow, or 35 without), wind chill
+  (-10 and -20) and visibility under a mile. The trip planner's flags use the same function.
+- `snowOdds` ({fetched, towns}): the Weather Prediction Center's odds of at least 4, 8 and 12
+  inches, per town and day, from `precip/wpc_prob_winter_precip/MapServer` (keyless, verified Dec
+  17, 2026). The service gives three bands only (`outlook`: "Slight (10-39%)", "Moderate (40-69%)",
+  "High (70-100%)"), so the page shows bands, never a low and high total. Days run 6 p.m. to 6 p.m.
+  Central. Nine small calls, made at most every three hours (`fetch.fetch_snow_odds`); in between
+  the build carries the last copy, for up to twelve hours. On the verifying pull no polygon covered
+  the region, so the box under the forecast chart has only been seen with rehearsal data.
+- "Snow on the ground" map layer: NOAA's daily snow analysis (`snow/NOHRSC_Snow_Analysis`, layer 3,
+  inches), one picture over the same box as the storm impact layer. Off by default. Colors and
+  steps are the service's legend; under 0.4 inch draws nothing.
+- `?card` in a storm warning leads with the warning and adds "Snow measured so far"; it then shows
+  three routes, not five, to fit the square.
+- New analytics event: `strip_click`.
+
 ## Still to decide
 
 - The page posts its height to the parent (`{source: "wpr-road-conditions", height}`); `public/embed.js`

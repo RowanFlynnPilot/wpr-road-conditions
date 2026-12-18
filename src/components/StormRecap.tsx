@@ -1,0 +1,97 @@
+import { CONDITION_COLOR, ago, clock, whenExact } from "../conditions";
+import type { Recap } from "../recap";
+import type { Condition } from "../types";
+
+const STACK: Condition[] = ["Travel Not Advised", "Completely Covered", "Partially Covered"];
+const HEIGHT = 64;
+const miles = (n: number) => Math.round(n).toLocaleString("en-US");
+
+/** The last day on the region's highways: how bad it got, when, and what it left. */
+export function StormRecap({ recap, storm, now }: { recap: Recap; storm: boolean; now: number }) {
+  const { runs, peak, total } = recap;
+  const first = runs[0]!.t;
+  const span = runs.at(-1)!.t - first;
+  const top = Math.max(peak.bad, 1);
+  const share = Math.round((peak.bad / total) * 100);
+  const lead =
+    recap.phase === "peak"
+      ? `Roads are at their worst of the last ${Math.round(span / 3600)} hours right now: ${miles(recap.now.bad)} of ${miles(total)} highway miles are snow covered or slippery.`
+      : `Roads were at their worst about ${whenExact(peak.t, now)}, with ${miles(peak.bad)} of ${miles(total)} highway miles snow covered or slippery. ` +
+        (recap.phase === "easing" ? `That is down to ${miles(recap.now.bad)} now.` : `It is ${miles(recap.now.bad)} now.`);
+  const hits = recap.crashes + recap.closures;
+  // Where the worst run sits across the chart, 0 to 1; the label slides with it so it never leaves the card.
+  const at = (peak.t - first) / span;
+  return (
+    <section className="section recap" aria-labelledby="recap-title">
+      <div className="section__head">
+        <h2 id="recap-title">{storm ? "The storm so far" : "The last day on the roads"}</h2>
+        <p className="section__note">Central Wisconsin · as 511 reported it</p>
+      </div>
+      <p className="recap__lead">{lead}</p>
+      <figure className="recap__chart">
+        <svg viewBox={`0 0 1000 ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={`Highway miles off normal over the last ${Math.round(span / 3600)} hours. ${lead}`}>
+          {runs.map((run, i) => {
+            const x = ((run.t - first) / span) * 1000;
+            const width = i + 1 < runs.length ? ((runs[i + 1]!.t - first) / span) * 1000 - x : 0;
+            let y = HEIGHT;
+            return STACK.map((condition) => {
+              const h = (run.miles[condition] / top) * (HEIGHT - 4);
+              y -= h;
+              return h > 0 && width > 0 ? <rect key={`${run.t}${condition}`} x={x} y={y} width={Math.max(width - 1.5, 1)} height={h} fill={CONDITION_COLOR[condition]} /> : null;
+            });
+          })}
+        </svg>
+        <span className="recap__peak" style={{ left: `calc(14px + (100% - 28px) * ${at})`, transform: `translateX(-${at * 100}%)` }} aria-hidden="true">
+          Worst
+        </span>
+        <figcaption aria-hidden="true">
+          <span>{clock(first)}</span>
+          <span>
+            {STACK.slice()
+              .reverse()
+              .map((c) => (
+                <span key={c}>
+                  <i className="key" style={{ background: CONDITION_COLOR[c] }} /> {c}
+                </span>
+              ))}
+          </span>
+          <span>Now</span>
+        </figcaption>
+      </figure>
+      <dl className="stats recap__stats">
+        <div className="stat stat--hot">
+          <dt>Worst so far</dt>
+          <dd>{peak.t === runs.at(-1)!.t ? "Right now" : clock(peak.t)}</dd>
+          <dd className="stat__note">
+            {share}% of reported miles off normal{peak.covered >= 1 ? `, ${miles(peak.covered)} mi snow covered or worse` : ""}
+          </dd>
+        </div>
+        <div className="stat">
+          <dt>Off normal now</dt>
+          <dd>{miles(recap.now.bad)} mi</dd>
+          <dd className="stat__note">{recap.phase === "peak" ? "The most of the day" : recap.phase === "easing" ? "Easing since the worst of it" : "Near the day's worst"}</dd>
+        </div>
+        {recap.countedSince !== null && (
+          <div className="stat">
+            <dt>Crashes and closures</dt>
+            <dd>{hits}</dd>
+            <dd className="stat__note">
+              {hits === 0 ? "None reported" : `${recap.crashes} ${recap.crashes === 1 ? "crash" : "crashes"}, ${recap.closures} ${recap.closures === 1 ? "closure" : "closures"}`} since{" "}
+              {whenExact(recap.countedSince, now)}
+            </dd>
+          </div>
+        )}
+        {recap.deepest.length > 0 && (
+          <div className="stat">
+            <dt>Most snow measured</dt>
+            <dd>{recap.deepest[0]!.inches}″</dd>
+            <dd className="stat__note">
+              {recap.deepest[0]!.place || "In the region"}, {ago(recap.deepest[0]!.at, now)}
+              {recap.deepest.length > 1 && `. Also ${recap.deepest.slice(1).map((r) => `${r.inches}″ ${r.place}`).join(", ")}`}
+            </dd>
+          </div>
+        )}
+      </dl>
+    </section>
+  );
+}

@@ -364,3 +364,15 @@ TREND_MIN_MILES = 5               # a change smaller than this (and a quarter of
 # A route with no camera of its own borrows the nearest ones, if any are this close to it.
 NEARBY_CAMERA_MILES = 20
 NEARBY_CAMERA_COUNT = 3
+
+# Weather Prediction Center odds of a heavy snow, by day (each runs 6 p.m. to 6 p.m. Central) and
+# inches: the layer that holds each. Read at most every three hours: it is issued twice a day.
+SNOW_ODDS_LAYERS = {
+    (1, 4): 1, (1, 8): 2, (1, 12): 3,
+    (2, 4): 6, (2, 8): 7, (2, 12): 8,
+    (3, 4): 11, (3, 8): 12, (3, 12): 13,
+}
+SNOW_ODDS_REFRESH_SECONDS = 3 * 3600
+SNOW_ODDS_KEEP_SECONDS = 12 * 3600
+# The words the service uses for its three bands (10 to 39, 40 to 69, 70 percent and up).
+SNOW_ODDS_BANDS = ("slight", "moderate", "high")

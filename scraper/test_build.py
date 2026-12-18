@@ -582,3 +582,41 @@ def test_history_keeps_a_day_thinned_to_half_hours_after_two():
     # A second pass over its own output drops nothing more within the day.
     again = build_module.build_history({"history": history[:-1]}, [], now, [])
     assert len(again) == len(history)
+
+
+def test_incidents_are_carried_for_a_day_and_never_counted_twice():
+    from scraper.build import build_incidents
+    crash = {"id": 7, "planned": False, "fullClosure": False, "type": "accidentsAndIncidents", "roadway": "US-51", "county": "Marathon"}
+    work = {"id": 8, "planned": True, "fullClosure": True, "type": "closures", "roadway": "WI-29", "county": "Marathon"}
+    first = build_incidents(None, [crash, work], 1_000_000)
+    assert [item["id"] for item in first["items"]] == [7] and first["since"] == 1_000_000
+    closed = {"id": 9, "planned": False, "fullClosure": True, "type": "closures", "roadway": "WI-52", "county": None}
+    later = build_incidents({"incidents": first}, [crash, closed], 1_000_600)
+    assert [(item["id"], item["t"], item["kind"]) for item in later["items"]] == [(7, 1_000_000, "crash"), (9, 1_000_600, "closure")]
+    # A day on, the first crash has aged out and the log reaches back one day, no further.
+    aged = build_incidents({"incidents": later}, [], 1_000_000 + 86_400 + 60)
+    assert [item["id"] for item in aged["items"]] == [9] and aged["since"] == 1_000_060
+
+
+def test_snow_odds_take_the_highest_band_a_town_sits_in_and_carry_forward():
+    from scraper.build import build_snow_odds
+    from scraper.config import WAUSAU
+    def square(half):
+        x, y = WAUSAU.lon, WAUSAU.lat
+        return [[[x - half, y - half], [x - half, y + half], [x + half, y + half], [x + half, y - half], [x - half, y - half]]]
+    def layer(*features):
+        return {"features": [
+            {"attributes": {"outlook": outlook, "start_time": "2026-12-18 00:00:00", "end_time": "2026-12-19 00:00:00"}, "geometry": {"rings": rings}}
+            for outlook, rings in features
+        ]}
+    raw = {(day, inches): layer() for day in (1, 2, 3) for inches in (4, 8, 12)}
+    raw[(1, 4)] = layer(("Slight (10-39%)", square(3)), ("Moderate (40-69%)", square(0.2)))
+    raw[(1, 8)] = layer(("Slight (10-39%)", square(0.2)))
+    odds = build_snow_odds(raw, None, 5_000)
+    assert odds["fetched"] == 5_000
+    assert odds["towns"]["Wausau"] == [{"start": 1797552000, "end": 1797638400, "odds": {"4": "moderate", "8": "slight"}}]
+    # A far town sits in the wide slight area only.
+    assert odds["towns"]["Green Bay"][0]["odds"] == {"4": "slight"}
+    # No fetch this run: the last run's is kept, until it is half a day old.
+    assert build_snow_odds(None, {"snowOdds": odds}, 5_000 + 3600) == odds
+    assert build_snow_odds(None, {"snowOdds": odds}, 5_000 + 13 * 3600) is None

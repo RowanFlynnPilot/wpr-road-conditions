@@ -12,6 +12,11 @@ import { RouteSheet } from "./components/RouteSheet";
 import { Signs } from "./components/Signs";
 import { SocialCard } from "./components/SocialCard";
 import { SponsorBanner } from "./components/SponsorBanner";
+import { StatusStrip } from "./components/StatusStrip";
+import { StormRecap } from "./components/StormRecap";
+import { Commute } from "./components/Commute";
+import { commutes } from "./commute";
+import { recap } from "./recap";
 import { TripPlanner, type TripView } from "./components/TripPlanner";
 import { HOME_TOWN, originTowns, withOrigin, withoutLinks } from "./origin";
 import { townSlug } from "./trip";
@@ -22,6 +27,7 @@ import type { Conditions } from "./types";
 const RoadMap = lazy(() => import("./components/RoadMap").then((module) => ({ default: module.RoadMap })));
 
 const REFRESH_MS = 5 * 60 * 1000;
+const VIEW = new URLSearchParams(window.location.search);
 const STALE_SECONDS = 30 * 60;
 
 async function load(): Promise<Conditions> {
@@ -154,6 +160,10 @@ export function App() {
     };
   }, [data, area]);
 
+  // The one-line version for the front page: add ?strip to the address. It never shows a skeleton
+  // or an error, only a plain link, because it sits in someone else's layout.
+  if (VIEW.has("strip")) return <StatusStrip data={published} now={now} />;
+
   if (error && !data) {
     return (
       <main className="app">
@@ -174,7 +184,7 @@ export function App() {
   }
 
   // A plain screenshot-ready summary for the newsroom's own social posts: add ?card to the address.
-  if (new URLSearchParams(window.location.search).has("card")) return <SocialCard data={published} now={now} />;
+  if (VIEW.has("card")) return <SocialCard data={published} now={now} />;
 
   const select = (id: string, from: "card" | "hub" | "map" | "briefing" = "card") => {
     setWanted(id);
@@ -224,6 +234,11 @@ export function App() {
         ? { Wausau: data.outlook }
         : null;
   const places = Object.fromEntries(raw!.areas.flatMap((a) => a.strip?.stops.map((stop) => [stop.name, { lat: stop.lat, lon: stop.lon }] as const) ?? []));
+  // The towns whose forecast speaks for the area on screen: a route's stops, else the starting town.
+  const onRoute = area.strip?.stops.map((stop) => stop.name).filter((name) => towns?.[name]) ?? [];
+  const driveTowns = onRoute.length ? onRoute : towns?.[origin] ? [origin] : [];
+  const drives = towns ? commutes(Object.fromEntries(driveTowns.map((name) => [name, towns[name]!])), now / 1000) : [];
+  const day = recap(raw, now / 1000);
   const stale = now / 1000 - data.generatedAt > STALE_SECONDS;
   const daylight = now / 1000 >= data.sun.rise && now / 1000 < data.sun.set;
 
@@ -319,6 +334,8 @@ export function App() {
         onCamera={openCamera}
       />
       </div>
+      {day && <StormRecap recap={day} storm={stormAlert(data.alerts) !== null || (data.snowReports?.length ?? 0) > 0} now={now} />}
+      <Commute drives={drives} label={onRoute.length ? area.label : origin} now={now} />
       {towns && (
         <TripPlanner
           key={origin}
@@ -343,6 +360,7 @@ export function App() {
           onRoute={area.strip?.stops.map((stop) => stop.name) ?? []}
           places={places}
           reports={data.snowReports}
+          odds={data.snowOdds?.towns}
           impact={data.impact}
           now={now}
         />

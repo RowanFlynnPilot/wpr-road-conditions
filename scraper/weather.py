@@ -190,3 +190,42 @@ def build_impact(wssi: dict[int, dict]) -> list[dict]:
         if features:
             impact.append({"day": day, "level": features[0]["attributes"]["impact"]})
     return impact
+
+
+def _inside(lon: float, lat: float, rings: list[list[list[float]]]) -> bool:
+    """Even-odd test of a point against a polygon's rings (holes included)."""
+    inside = False
+    for ring in rings:
+        for (x1, y1), (x2, y2) in zip(ring, ring[1:]):
+            if (y1 > lat) != (y2 > lat) and lon < x1 + (lat - y1) * (x2 - x1) / (y2 - y1):
+                inside = not inside
+    return inside
+
+
+def _utc(text: str) -> int:
+    return int(datetime.strptime(text, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc).timestamp())
+
+
+def build_snow_odds(raw: dict, stops, bands: tuple[str, ...]) -> dict[str, list[dict]]:
+    """The Weather Prediction Center's odds of a heavy snow at each town. `raw` maps
+    (day, inches) to that layer's polygons over the region; each polygon is one band of odds.
+    Returns {town: [{start, end, odds: {"4": "moderate", "8": "slight"}}]}, days with odds only."""
+    towns: dict[str, list[dict]] = {}
+    for stop in stops:
+        days: dict[int, dict] = {}
+        for (day, inches), layer in sorted(raw.items()):
+            best = -1
+            span = None
+            for feature in layer.get("features", []):
+                word = str(feature["attributes"].get("outlook") or "").split(" ")[0].lower()
+                if word not in bands or not _inside(stop.lon, stop.lat, feature.get("geometry", {}).get("rings", [])):
+                    continue
+                if bands.index(word) > best:
+                    best = bands.index(word)
+                    span = (_utc(feature["attributes"]["start_time"]), _utc(feature["attributes"]["end_time"]))
+            if best >= 0 and span:
+                entry = days.setdefault(day, {"start": span[0], "end": span[1], "odds": {}})
+                entry["odds"][str(inches)] = bands[best]
+        if days:
+            towns[stop.name] = [days[day] for day in sorted(days)]
+    return towns

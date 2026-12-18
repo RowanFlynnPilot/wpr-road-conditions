@@ -86,6 +86,8 @@ def rehearse(data: dict, mode: str, now: int) -> dict:
             hour["t"] += shift
             if storm and begins <= index <= begins + 18:  # eighteen hours of snow, heaviest in the middle
                 hour.update(snow=round(strength * math.sin((index - begins) / 18 * math.pi) + 0.03, 2), pop=90, wx="snow", gust=34, vis=0.8)
+            elif storm and index > begins + 18:  # then it clears off cold and windy
+                hour.update(temp=4, feels=-18, gust=28, wind=17)
     data["outlook"] = (data.get("outlooks") or {}).get(WAUSAU.name)
 
     if storm:
@@ -100,6 +102,20 @@ def rehearse(data: dict, mode: str, now: int) -> dict:
         }}]})
         data["events"] += B.build_events([{**event, "Organization": "ERS", "LastUpdated": now - 300} for event in _EVENTS], now)
         data["impact"] = [{"day": 1, "level": "MODERATE"}, {"day": 2, "level": "MINOR"}]
+        # Crashes and closures through the storm so far, and the odds of a heavy snow by town.
+        highways = ("US-51", "WI-29", "I-39", "WI-52", "US-45", "WI-17", "US-10")
+        data["incidents"] = {"since": now - 10 * 3600, "items": [
+            {"id": 900000 + n, "t": now - 9 * 3600 + n * 2400, "kind": "closure" if n % 5 == 4 else "crash", "roadway": highways[n % len(highways)], "county": "Marathon"}
+            for n in range(13)
+        ]}
+        evening = now - now % 86400
+        data["snowOdds"] = {"fetched": now, "towns": {
+            stop.name: [
+                {"start": evening, "end": evening + 86400, "odds": {"4": "high", "8": "moderate" if stop.lat > 44.9 else "slight", **({"12": "slight"} if stop.lat > 45.4 else {})}},
+                {"start": evening + 86400, "end": evening + 2 * 86400, "odds": {"4": "slight"}},
+            ]
+            for stop in STOPS
+        }}
         # Spotter reports so far: more to the west, where the snow began.
         data["snowReports"] = sorted(
             (

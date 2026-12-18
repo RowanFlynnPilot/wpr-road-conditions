@@ -15,7 +15,7 @@ from pathlib import Path
 import requests
 
 from .build import build
-from .config import PUBLISHED_URL, STOPS, WAUSAU, WSSI_LAYERS, WSSI_LEVELS
+from .config import PUBLISHED_URL, SNOW_ODDS_LAYERS, SNOW_ODDS_REFRESH_SECONDS, STOPS, WAUSAU, WSSI_LAYERS, WSSI_LEVELS
 
 OUTPUT = Path(__file__).resolve().parent.parent / "public" / "data" / "conditions.json"
 WI511 = "https://511wi.gov/api"
@@ -77,6 +77,27 @@ def optional(name: str, fetch):
     return None
 
 
+SNOW_ODDS = "https://mapservices.weather.noaa.gov/vector/rest/services/precip/wpc_prob_winter_precip/MapServer"
+
+
+def fetch_snow_odds(previous: dict | None) -> dict | None:
+    """The odds polygons over the route towns, one layer per day and depth. Skipped (None) while
+    the last run's copy is fresh, and when any layer fails: the build then carries the old one."""
+    if previous and time.time() - int((previous.get("snowOdds") or {}).get("fetched", 0)) < SNOW_ODDS_REFRESH_SECONDS:
+        return None
+    lats, lons = [stop.lat for stop in STOPS], [stop.lon for stop in STOPS]
+    box = f"{min(lons) - 0.1},{min(lats) - 0.1},{max(lons) + 0.1},{max(lats) + 0.1}"
+    layers = {
+        key: optional(f"snow odds day {key[0]}, {key[1]} inches", lambda layer=layer: get(f"{SNOW_ODDS}/{layer}/query", {
+            "geometry": box, "geometryType": "esriGeometryEnvelope", "inSR": 4326, "outSR": 4326,
+            "spatialRel": "esriSpatialRelIntersects", "outFields": "outlook,start_time,end_time",
+            "maxAllowableOffset": 0.02, "geometryPrecision": 3, "f": "json",
+        }))
+        for key, layer in SNOW_ODDS_LAYERS.items()
+    }
+    return layers if all(value is not None and "features" in value for value in layers.values()) else None
+
+
 def fetch_extras(key: dict) -> dict:
     with ThreadPoolExecutor(max_workers=4) as pool:
         grids = dict(zip(
@@ -94,7 +115,10 @@ def fetch_extras(key: dict) -> dict:
         }))
         for day, layer in WSSI_LAYERS.items()
     }
+    # The last run's own output, for "worse than an hour ago". Missing on a first run.
+    previous = optional("previous run", lambda: get(PUBLISHED_URL, {"t": int(time.time())}))
     return {
+        "odds": fetch_snow_odds(previous),
         "grids": {grid: data for grid, data in grids.items() if data},
         "observation": optional("Wausau observation", lambda: get(f"{NWS}/stations/KAUW/observations/latest")),
         "rwis": optional("roadside sensors", lambda: get(IEM_RWIS)),
@@ -104,8 +128,7 @@ def fetch_extras(key: dict) -> dict:
         "snow": optional("snowfall reports", lambda: get(IEM_LSR, {"states": "WI", "hours": 48})),
         "notices": optional("511WI alerts", lambda: get(f"{WI511}/v2/get/alerts", key)),
         "wssi": wssi if all(wssi.values()) else None,
-        # The last run's own output, for "worse than an hour ago". Missing on a first run.
-        "previous": optional("previous run", lambda: get(PUBLISHED_URL, {"t": int(time.time())})),
+        "previous": previous,
     }
 
 

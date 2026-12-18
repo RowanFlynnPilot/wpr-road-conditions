@@ -107,11 +107,23 @@ const IMPACT_KEY = [
   { label: "Extreme", color: "#7853a1" },
 ];
 
-type Layer = "radar" | "impact" | "reports" | "cameras" | "temps" | "roadwork";
+// The snow analysis from NOAA's snow center (NOHRSC), once a day: depth on the ground, in the
+// same fixed box. Under 0.4 inch draws nothing. Colors and steps are the service's own legend.
+const DEPTH_URL = IMPACT_URL.replace("vector/rest/services/outlooks/wpc_wssi", "raster/rest/services/snow/NOHRSC_Snow_Analysis").replace("show:4", "show:3");
+const DEPTH_KEY = [
+  { label: "Up to 2″", color: "#abc1bf" },
+  { label: "2 to 4″", color: "#66c1c4" },
+  { label: "4 to 10″", color: "#63a9cb" },
+  { label: "10 to 20″", color: "#5079c8" },
+  { label: "Over 20″", color: "#3c3fc2" },
+];
+
+type Layer = "radar" | "impact" | "depth" | "reports" | "cameras" | "temps" | "roadwork";
 
 const LAYERS: { id: Layer; label: string }[] = [
   { id: "radar", label: "Radar" },
   { id: "impact", label: "Storm impact" },
+  { id: "depth", label: "Snow on the ground" },
   { id: "reports", label: "Snow reports" },
   { id: "cameras", label: "Cameras" },
   { id: "temps", label: "Temperatures" },
@@ -350,6 +362,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
     // Radar starts on when there is something to see.
     radar: data.alerts.length > 0 || (data.outlook?.[0]?.snow ?? 0) > 0,
     impact: false,
+    depth: false,
     reports: true,
     cameras: true,
     temps: true,
@@ -401,6 +414,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
     radar: true,
     // Offered when the index or an alert says there is a storm to draw.
     impact: data.impact.length > 0 || data.alerts.length > 0,
+    depth: data.inSeason,
     reports: reports.length > 0,
     cameras: data.cameras.length > 0,
     temps: data.stations.length > 0,
@@ -452,6 +466,16 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
               opacity={0.55}
               className="tiles-impact"
               attribution='Storm impact: <a href="https://www.wpc.ncep.noaa.gov/wwd/wssi/wssi.php">Weather Prediction Center</a>'
+            />
+          )}
+          {layers.depth && available.depth && (
+            <ImageOverlay
+              // The analysis is made once a day.
+              url={`${DEPTH_URL}&t=${Math.floor(data.generatedAt / (6 * 3600))}`}
+              bounds={IMPACT_BOX}
+              opacity={0.6}
+              className="tiles-impact"
+              attribution='Snow depth: <a href="https://www.nohrsc.noaa.gov/">NOAA snow analysis</a>'
             />
           )}
           {layers.radar &&
@@ -758,6 +782,17 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
           <li className="legend__scale">
             Storm impact, next 3 days:
             {IMPACT_KEY.map((item) => (
+              <span key={item.label}>
+                <span className="swatch swatch--county" style={{ background: item.color }} />
+                {item.label}
+              </span>
+            ))}
+          </li>
+        )}
+        {layers.depth && available.depth && (
+          <li className="legend__scale">
+            Snow on the ground:
+            {DEPTH_KEY.map((item) => (
               <span key={item.label}>
                 <span className="swatch swatch--county" style={{ background: item.color }} />
                 {item.label}
