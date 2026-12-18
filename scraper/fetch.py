@@ -173,7 +173,7 @@ def main() -> None:
         elif "winter weather area" not in item["level"].lower():
             print(f"::notice::Storm severity index level seen for the first time above the lowest: {item['level']!r} (day {item['day']}). Check the page's wording for it.")
     if extras["notices"] and not data["notices"]:
-        print("::warning::511WI sent alerts but none matched config.ALERT_REGIONS. Check the Regions values printed above.")
+        print("::warning::511WI sent alerts but none named a county in config.REGION_COUNTIES. Check the Regions values printed above.")
     trends = {area["id"]: area["trend"] for area in data["areas"] if area["trend"]}
     print(f"History: {len(data['history'])} snapshots; trends: {trends or 'none'}")
     if not data["inSeason"]:

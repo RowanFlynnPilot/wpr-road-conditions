@@ -18,11 +18,14 @@ const PAINT: Record<string, Record<string, unknown>> = {
   boundary_3: { "line-color": "#c9bfa9" },
 };
 
+const SHIELDS_FROM = 8;
+
 interface StyleLayer {
   id: string;
   type: string;
   source?: string;
   filter?: unknown;
+  minzoom?: number;
   paint?: Record<string, unknown>;
   layout?: Record<string, unknown>;
 }
@@ -35,6 +38,12 @@ export function restyle(style: { layers: StyleLayer[] }, ownTowns: string[]) {
       const next: StyleLayer = { ...layer, paint: { ...layer.paint, ...PAINT[layer.id] } };
       if (layer.type === "symbol") {
         next.paint = { ...next.paint, "text-color": layer.id.includes("water") ? "#6f9296" : "#857c6b", "text-halo-color": "#f6f2e9" };
+      }
+      if (layer.id.includes("shield")) {
+        // Highway numbers from the regional view on, a little larger and darker than the place names.
+        next.minzoom = Math.min(layer.minzoom ?? SHIELDS_FROM, SHIELDS_FROM);
+        next.paint = { ...next.paint, "text-color": "#4a4335" };
+        next.layout = { ...layer.layout, "text-size": 11 };
       }
       if (/^label_(city|town|village|other)/.test(layer.id)) {
         const mine = ["!", ["in", ["get", "name"], ["literal", ownTowns]]];

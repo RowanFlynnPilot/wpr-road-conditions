@@ -267,7 +267,7 @@ EXTRAS = {
     ],
     "notices": [
         {"Message": "Winter storm: WisDOT advises against travel in north central Wisconsin tonight.",
-         "Regions": ["North Central Region"], "HighImportance": True},
-        {"Message": "Zoo Interchange ramp closed this weekend.", "Regions": ["Southeast Region"], "HighImportance": False},
+         "Regions": ["Lincoln", "Marathon", "Oneida"], "HighImportance": True},
+        {"Message": "Zoo Interchange ramp closed this weekend.", "Regions": ["Milwaukee", "Waukesha"], "HighImportance": False},
     ],
 }

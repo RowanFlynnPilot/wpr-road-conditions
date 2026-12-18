@@ -59,3 +59,26 @@ export function useCount(target: number): number {
   }, [target]);
   return shown;
 }
+
+/**
+ * True once the element is within a screen or so of view, or at once when `now` is set. Used to
+ * hold back the map's code (about 300 kB) from a phone reader who never scrolls to it. In a
+ * frame on another site the margin is ignored, so there it waits until the element shows.
+ */
+export function useNear<T extends Element>(now: boolean) {
+  // Held in state, not a ref: the element may arrive after the first render (the page opens on a skeleton).
+  const [element, ref] = useState<T | null>(null);
+  const [near, setNear] = useState(now || typeof IntersectionObserver === "undefined");
+  useEffect(() => {
+    if (now) setNear(true);
+  }, [now]);
+  useEffect(() => {
+    if (near || !element) return;
+    const observer = new IntersectionObserver((entries) => entries.some((entry) => entry.isIntersecting) && setNear(true), {
+      rootMargin: "900px 0px",
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [near, element]);
+  return [ref, near] as const;
+}

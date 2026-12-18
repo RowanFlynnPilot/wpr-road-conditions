@@ -333,9 +333,10 @@ RWIS_MAX_DEGREES_FROM_MEDIAN = 25
 # Wausau interchange. One not refreshed in this long is left out.
 TRAVEL_TIME_MAX_AGE_SECONDS = 45 * 60
 
-# 511WI alerts name WisDOT regions; Marathon and its neighbours are North Central.
-# The region spelling is taken from the travel-time list ("Southwest Region"); the
-# alerts feed itself has not been seen, so the fetch prints its Regions values.
+# 511WI alerts list the counties they cover in `Regions` ("Marathon", "Fond Du Lac"; seen in the
+# Actions log, Dec 17, 2026: one alert naming all 72). An alert is kept when it names one of
+# `REGION_COUNTIES`. These region words are kept as well in case WisDOT ever sends one; the
+# fetch still prints the values it sees.
 ALERT_REGIONS = ("north central", "statewide")
 
 # What WisDOT's message boards show when they have nothing to say (seen on the

@@ -24,6 +24,7 @@ import { initAnalytics, track } from "./analytics";
 import type { Conditions } from "./types";
 
 // The map library is a third of the page's code; the headline and cards do not wait for it.
+import { useNear } from "./motion";
 const RoadMap = lazy(() => import("./components/RoadMap").then((module) => ({ default: module.RoadMap })));
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -107,6 +108,27 @@ export function App() {
   const [hoverId, setHoverId] = useState<string | null>(null);
   // A planned trip drawn on the map in place of the selected area, until a route is picked again.
   const [tripView, setTripView] = useState<TripView | null>(null);
+  // The map's code waits until the reader is near the map, unless the link or a trip asks for it.
+  const [mapCell, mapNear] = useNear<HTMLDivElement>(tripView !== null || new URLSearchParams(window.location.search).has("map"));
+  useEffect(() => {
+    if (!mapNear || document.querySelector('link[href="https://tiles.openfreemap.org"]')) return;
+    // Open the connection to the tile host while the map's code is still on its way.
+    const link = document.createElement("link");
+    link.rel = "preconnect";
+    link.href = "https://tiles.openfreemap.org";
+    link.crossOrigin = "";
+    document.head.append(link);
+  }, [mapNear]);
+  const mapWaiting = (
+    <div className="explore__map" ref={mapCell}>
+      <section className="section map-section" aria-busy="true">
+        <div className="section__head">
+          <h2 id="map-title">Map</h2>
+        </div>
+        <div className="map map--loading" />
+      </section>
+    </div>
+  );
 
   useEffect(initAnalytics, []);
 
@@ -302,29 +324,22 @@ export function App() {
         }}
         outlook={data.outlook}
       />
-      <Suspense
-        fallback={
-          <div className="explore__map">
-            <section className="section map-section" aria-busy="true">
-              <div className="section__head">
-                <h2>Map</h2>
-              </div>
-              <div className="map map--loading" />
-            </section>
-          </div>
-        }
-      >
-        <RoadMap
-          data={data}
-          areaId={areaId}
-          hoverId={hoverId}
-          now={now}
-          onCamera={openCamera}
-          onSelect={(id) => select(id, "map")}
-          trip={tripView}
-          onClearTrip={() => setTripView(null)}
-        />
-      </Suspense>
+      {mapNear ? (
+        <Suspense fallback={mapWaiting}>
+          <RoadMap
+            data={data}
+            areaId={areaId}
+            hoverId={hoverId}
+            now={now}
+            onCamera={openCamera}
+            onSelect={(id) => select(id, "map")}
+            trip={tripView}
+            onClearTrip={() => setTripView(null)}
+          />
+        </Suspense>
+      ) : (
+        mapWaiting
+      )}
       <RouteSheet
         key={areaId}
         area={area}

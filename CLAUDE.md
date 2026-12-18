@@ -123,7 +123,12 @@ Still unverified:
   falling, because base reflectivity shows ground clutter around the radar sites on a clear day.
 
 Message signs were confirmed on the first deployed run (13 in coverage). Most boards idle on
-"KNOW BEFORE YOU GO / 511WI.GOV"; `config.SIGN_FILLER` drops those pages. The probe also prints 511WI alerts and travel times, which are not on the page yet.
+"KNOW BEFORE YOU GO / 511WI.GOV"; `config.SIGN_FILLER` drops those pages. The probe also prints 511WI alerts and travel times.
+
+511WI alerts (`notices`): `Regions` lists county names ("Marathon", "Fond Du Lac"), not WisDOT
+regions (read from the Actions log, Dec 18, 2026: one alert naming all 72 counties, dropped by the
+old region-name filter on every run). `build_notices` keeps an alert that names a county in
+`REGION_COUNTIES`, or has no regions.
 
 Not available anywhere: plow locations (WisDOT has no public feed; counties plow under contract),
 county-road conditions, and a feed for Wausau snow emergencies.
@@ -388,6 +393,20 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   reduced motion. "Reset view" shows once the reader moves the map: the map's own framing passes
   `{fit: true}` as event data and a resize `{keep: true}`, so `moveend` can tell them apart.
 - In the hidden test pane the map's `load` waits for a drawn frame: take a screenshot first.
+- The map's code is split (Dec 18, 2026): `RoadMap.tsx` keeps the component and its effects;
+  `components/map/sources.ts` (addresses, radar frames, legend keys, layer list, alert tiers),
+  `pins.ts` (`Pin`, `declutter`, town plates, `worldPx`), `layers.ts` (`addLayers`: every layer
+  the map adds once), `parts.tsx` (`CameraPeek`, `RouteLinks`) and `usePinned.ts`.
+- The map's code (about 300 kB compressed) loads only when the reader is within 900px of the map
+  (`motion.useNear`), or at once for `?map` and a trip on the map. Until then the section shows
+  its placeholder, which carries `#map-title` for the jump bar. The connection to the tile host
+  is opened at the same moment. In a frame on another site the 900px margin is ignored.
+- `restyle` shows highway shields from zoom 8 (the style starts them at 11 or 12), darker and a
+  point larger.
+- MapLibre labels every marker "Map marker": town plates are `aria-hidden`, and a pin's
+  `aria-label` must contain its visible text (Lighthouse's label-content-name-mismatch).
+- Lighthouse on the live page, phone profile, Dec 18, 2026 before these changes: performance 49
+  (largest paint 6.4 s, blocking 1,670 ms), accessibility, best practices and SEO 100.
 - CARTO's label-free tiles were rejected: since Sept. 2026 they need a registered key, and their
   terms count a site with advertising as commercial (1 million tiles a month free).
 - Alerts carry `starts` (the Weather Service's `onset`, else `effective`). The forecast chart
@@ -411,10 +430,6 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   quoting numbers to a sponsor.
 - On touch screens one finger scrolls the page and two move the map (`dragging` off for coarse
   pointers). Still worth a check on a real phone.
-- 511WI alerts (`notices`) are filtered by region name ("north central" or "statewide",
-  `config.ALERT_REGIONS`) without ever having seen the feed. The fetch prints the real `Regions` values
-  in the Actions log; check them and correct the filter.
-
 - Sponsor: fill `src/sponsor.ts` once sold.
 
 ## Design system

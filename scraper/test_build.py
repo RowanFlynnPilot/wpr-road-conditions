@@ -116,6 +116,11 @@ def test_notices_keep_this_region_and_statewide(full):
     assert [n["important"] for n in full["notices"]] == [True]
     statewide = build_module.build_notices([{"Message": " Plan  ahead. ", "Regions": [], "HighImportance": False}])
     assert statewide == [{"message": "Plan ahead.", "important": False}]
+    # A WisDOT region name still passes, should the feed ever send one.
+    named = build_module.build_notices([{"Message": "Ice.", "Regions": ["North Central Region"], "HighImportance": True}])
+    assert named == [{"message": "Ice.", "important": True}]
+    elsewhere = build_module.build_notices([{"Message": "Ramp closed.", "Regions": ["Dane", "Rock"], "HighImportance": False}])
+    assert elsewhere == []
 
 
 def test_areas_carry_their_card_group(data):

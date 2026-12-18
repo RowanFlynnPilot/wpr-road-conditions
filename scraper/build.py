@@ -439,12 +439,16 @@ def build_travel_times(raw: list[dict], now: int) -> list[dict]:
     return sorted(times, key=lambda t: (-t["delay"], t["name"]))
 
 
+NOTICE_COUNTIES = frozenset(county.lower() for county in REGION_COUNTIES)
+
+
 def build_notices(raw: list[dict]) -> list[dict]:
     """511WI's own alerts for this part of the state (or for all of it)."""
     notices = []
     for item in raw:
         regions = [str(r) for r in item["Regions"] or []]
-        if regions and not any(want in r.lower() for r in regions for want in ALERT_REGIONS):
+        ours = any(r.strip().lower() in NOTICE_COUNTIES for r in regions)
+        if regions and not ours and not any(want in r.lower() for r in regions for want in ALERT_REGIONS):
             continue
         message = " ".join(str(item["Message"]).split())
         if message:

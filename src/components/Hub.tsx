@@ -103,7 +103,8 @@ export function Hub({ areas, segments, origin, selected, onSelect }: Props) {
               .join(" ")}
             role="button"
             tabIndex={0}
-            aria-label={`${area.label}: ${area.worst}`}
+            // The spoken name carries the town printed beside the line.
+            aria-label={`${area.label.includes(end.name) ? area.label : `${end.name}, ${area.label}`}: ${area.worst}`}
             onClick={() => onSelect(area.id)}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {

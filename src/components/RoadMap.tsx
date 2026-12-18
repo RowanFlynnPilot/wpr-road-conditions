@@ -1,7 +1,7 @@
 import maplibregl, { type GeoJSONSource, type Map as GLMap, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { Feature, FeatureCollection } from "geojson";
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import type { Feature } from "geojson";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { COUNTIES } from "../assets/counties";
 import { track } from "../analytics";
@@ -14,11 +14,10 @@ import {
   ago,
   eventLabel,
   isUrgent,
-  snowShort,
   whenExact,
 } from "../conditions";
 import { conditionOf, frames, nearest } from "../replay";
-import { shapeFor, type Area, type Camera, type Conditions, type LatLon, type Segment } from "../types";
+import { shapeFor, type Camera, type Conditions, type LatLon, type Segment } from "../types";
 import { Replay } from "./Replay";
 
 /**
@@ -27,141 +26,39 @@ import { Replay } from "./Replay";
  * itself, under the base map's own labels; towns, cameras, sensors and incidents are HTML pins.
  * Without WebGL the map cannot draw at all, and the section says so.
  */
-const WAUSAU: LatLon = [44.9591, -89.6301];
-const STYLE = "https://tiles.openfreemap.org/styles/positron";
-/** The same style as it stood on Dec 17, 2026, served by this site: used when the host's cannot be read. */
-const STYLE_COPY = `${import.meta.env.BASE_URL}basemap-style.json`;
-/** A white dash that walks along a stretch where travel is not advised (MapLibre's own recipe). */
-const DASHES = [
-  [0, 4, 3],
-  [0.5, 4, 2.5],
-  [1, 4, 2],
-  [1.5, 4, 1.5],
-  [2, 4, 1],
-  [2.5, 4, 0.5],
-  [3, 4, 0],
-  [0, 0.5, 3, 3.5],
-  [0, 1, 3, 3],
-  [0, 1.5, 3, 2.5],
-  [0, 2, 3, 2],
-  [0, 2.5, 3, 1.5],
-  [0, 3, 3, 1],
-  [0, 3.5, 3, 0.5],
-];
-const DASH_MS = 110;
-const FADE_MS = 400;
-const RADAR = "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png";
-const RADAR_CREDIT = 'Radar: <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>';
+import { addLayers } from "./map/layers";
+import { CameraPeek, RouteLinks } from "./map/parts";
+import { CAMERA_SVG, CLUSTER_BELOW_ZOOM, CLUSTER_PX, declutter, townHtml, worldPx, type Pin, type Town } from "./map/pins";
+import {
+  ALERT_FILL,
+  BOX_CORNERS,
+  DASHES,
+  DASH_MS,
+  DEPTH_KEY,
+  DEPTH_URL,
+  FADE_MS,
+  FRAME_MS,
+  IMPACT_KEY,
+  IMPACT_URL,
+  LAST_FRAME_MS,
+  LAYERS,
+  RADAR,
+  RADAR_CREDIT,
+  RADAR_FRAMES,
+  STYLE,
+  STYLE_COPY,
+  TIERS,
+  alertTier,
+  type AlertTier,
+  type Layer,
+} from "./map/sources";
+import { usePinned } from "./map/usePinned";
 
+export { alertTier };
+
+const WAUSAU: LatLon = [44.9591, -89.6301];
 const TOUCH = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 const REDUCED = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-const CAMERA_SVG =
-  '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3v11H4Z"/><circle cx="12" cy="13" r="3"/></svg>';
-
-// The last hour of radar, oldest first. IEM keeps each five-minute frame under its own layer name.
-const RADAR_FRAMES = [
-  { layer: "-m50m", label: "50 min ago" },
-  { layer: "-m40m", label: "40 min ago" },
-  { layer: "-m30m", label: "30 min ago" },
-  { layer: "-m20m", label: "20 min ago" },
-  { layer: "-m10m", label: "10 min ago" },
-  { layer: "", label: "Now" },
-];
-const FRAME_MS = 550;
-const LAST_FRAME_MS = 1600;
-
-interface Town {
-  name: string;
-  lat: number;
-  lon: number;
-  /** Forecast snow for the next 24 hours, inches. */
-  snow: number | null;
-  /** Wausau or the far end of a route: labelled at every zoom. */
-  major: boolean;
-  areas: string[];
-}
-
-const escape = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-
-/** A town's name as a small plate, with its forecast snow when there is any. */
-const townHtml = (town: Town, mine: boolean) => {
-  const snowy = town.snow !== null && town.snow >= 0.1;
-  const depth = !snowy ? "" : town.snow! >= 6 ? " map-town--heavy" : town.snow! >= 2 ? " map-town--some" : "";
-  return (
-    `<span class="map-town${mine ? " map-town--mine" : ""}${depth}">${escape(town.name)}` +
-    (snowy ? `<b>${snowShort(town.snow!)}</b>` : "") +
-    "</span>"
-  );
-};
-
-// The Weather Prediction Center's winter storm severity index for the next three days, as one
-// picture of the region: a fixed box, so every reader asks for the same image.
-const BOX = { south: 43.5, west: -92.4, north: 46.7, east: -87.0 };
-const BOX_CORNERS: [[number, number], [number, number], [number, number], [number, number]] = [
-  [BOX.west, BOX.north],
-  [BOX.east, BOX.north],
-  [BOX.east, BOX.south],
-  [BOX.west, BOX.south],
-];
-const EARTH = 6378137;
-const mercator = (lat: number, lon: number) => ({
-  x: (EARTH * lon * Math.PI) / 180,
-  y: EARTH * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)),
-});
-const IMPACT_URL = (() => {
-  const a = mercator(BOX.south, BOX.west);
-  const b = mercator(BOX.north, BOX.east);
-  const width = 900;
-  const height = Math.round((width * (b.y - a.y)) / (b.x - a.x));
-  return (
-    "https://mapservices.weather.noaa.gov/vector/rest/services/outlooks/wpc_wssi/MapServer/export" +
-    `?bbox=${a.x},${a.y},${b.x},${b.y}&bboxSR=3857&imageSR=3857&size=${width},${height}` +
-    "&layers=show:4&transparent=true&format=png32&f=image"
-  );
-})();
-// The service's own legend colors.
-const IMPACT_KEY = [
-  { label: "Winter weather area", color: "#d2dfe7" },
-  { label: "Minor", color: "#faf5a3" },
-  { label: "Moderate", color: "#f7962f" },
-  { label: "Major", color: "#e61f26" },
-  { label: "Extreme", color: "#7853a1" },
-];
-
-// The snow analysis from NOAA's snow center (NOHRSC), once a day: depth on the ground, in the
-// same fixed box. Under 0.4 inch draws nothing. Colors and steps are the service's own legend.
-const DEPTH_URL = IMPACT_URL.replace("vector/rest/services/outlooks/wpc_wssi", "raster/rest/services/snow/NOHRSC_Snow_Analysis").replace("show:4", "show:3");
-const DEPTH_KEY = [
-  { label: "Up to 2″", color: "#abc1bf" },
-  { label: "2 to 4″", color: "#66c1c4" },
-  { label: "4 to 10″", color: "#63a9cb" },
-  { label: "10 to 20″", color: "#5079c8" },
-  { label: "Over 20″", color: "#3c3fc2" },
-];
-
-type Layer = "radar" | "impact" | "depth" | "reports" | "cameras" | "temps" | "roadwork";
-
-const LAYERS: { id: Layer; label: string }[] = [
-  { id: "radar", label: "Radar" },
-  { id: "impact", label: "Storm impact" },
-  { id: "depth", label: "Snow on the ground" },
-  { id: "reports", label: "Snow reports" },
-  { id: "cameras", label: "Cameras" },
-  { id: "temps", label: "Temperatures" },
-  { id: "roadwork", label: "Roadwork" },
-];
-
-/** Weather Service alerts by weight: a warning outranks a watch, which outranks an advisory. */
-const TIERS = ["warning", "watch", "advisory"] as const;
-type AlertTier = (typeof TIERS)[number];
-export const alertTier = (event: string): AlertTier => (/Warning$/.test(event) ? "warning" : /Watch$/.test(event) ? "watch" : "advisory");
-// A wash under the highways, never strong enough to compete with their condition colors.
-const ALERT_FILL: Record<AlertTier, { color: string; opacity: number }> = {
-  warning: { color: "#b3261e", opacity: 0.2 },
-  watch: { color: "#b26a00", opacity: 0.2 },
-  advisory: { color: "#b26a00", opacity: 0.1 },
-};
 
 interface Props {
   data: Conditions;
@@ -176,115 +73,6 @@ interface Props {
   onClearTrip: () => void;
 }
 
-/** The camera's current picture, fetched only when its pin is pointed at. */
-function CameraPeek({ camera, stamp }: { camera: Camera; stamp: number }) {
-  const [offline, setOffline] = useState(false);
-  return (
-    <span className="peek">
-      {offline ? (
-        <span className="peek__off">Camera offline</span>
-      ) : (
-        <img
-          src={`${camera.imageUrl}?t=${stamp}`}
-          alt=""
-          width={176}
-          height={130}
-          // A camera that is down answers with a large "not available" card.
-          onLoad={(event) => setOffline(event.currentTarget.naturalWidth >= 1000)}
-          onError={() => setOffline(true)}
-        />
-      )}
-      <span className="peek__name">{camera.location}</span>
-      <span className="peek__hint">Click for live video</span>
-    </span>
-  );
-}
-
-/**
- * Beside the cards the map is `position: sticky`. Embedded in an article the frame is
- * full height and never scrolls, so sticky has nothing to stick to; embed.js reports
- * where the frame sits in the reader's window and the map is moved to match.
- */
-function usePinned(cell: RefObject<HTMLDivElement | null>, inner: RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    if (window.parent === window) return;
-    const onMessage = (e: MessageEvent) => {
-      if (e.source !== window.parent || e.data?.source !== "wpr-road-conditions-host") return;
-      const outer = cell.current;
-      const el = inner.current;
-      if (!outer || !el || typeof e.data.top !== "number") return;
-      const room = outer.offsetHeight - el.offsetHeight; // zero when the map is stacked under the cards
-      const cellTop = outer.getBoundingClientRect().top + window.scrollY;
-      const y = room > 0 ? Math.min(Math.max(-e.data.top + 12 - cellTop, 0), room) : 0;
-      el.style.transform = y ? `translateY(${Math.round(y)}px)` : "";
-    };
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, [cell, inner]);
-}
-
-/** The routes that use a stretch, as buttons in its popup: the map picks a card too. */
-function RouteLinks({ routes, onSelect }: { routes: Area[]; onSelect: (id: string) => void }) {
-  if (routes.length === 0) return null;
-  return (
-    <div className="popup__routes">
-      <p>{routes.length === 1 ? "On the route" : "On the routes"}</p>
-      {routes.map((route) => (
-        <button key={route.id} type="button" onClick={() => onSelect(route.id)}>
-          {route.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** A pin on the map: plain HTML, so the page's own styles dress it. */
-interface Pin {
-  key: string;
-  className: string;
-  html: string;
-  lat: number;
-  lon: number;
-  size?: [number, number];
-  /** Pixels right and down from the point. */
-  offset?: [number, number];
-  opacity?: number;
-  z?: number;
-  label?: string;
-  onClick?: (el: HTMLElement) => void;
-  onEnter?: () => void;
-  onLeave?: () => void;
-  /** Where pins would overlap, the higher rank stays and the other waits for a closer zoom. */
-  rank: number;
-  /** Never hidden, whatever it overlaps. */
-  keep?: boolean;
-  /** The space it takes when that is not `size` (a town's plate), and how far up it sits. */
-  box?: [number, number];
-  lift?: number;
-  /** A town's plate: cameras may sit against it, as they are the way into the live pictures. */
-  plate?: boolean;
-  camera?: boolean;
-}
-
-/** Drops the pins that would sit on top of a more important one at this zoom. */
-function declutter(pins: Pin[], zoom: number): Pin[] {
-  const placed: [number, number, number, number, boolean][] = [];
-  const shown = new Set<Pin>();
-  for (const pin of [...pins].sort((a, b) => b.rank - a.rank)) {
-    const at = worldPx(pin.lat, pin.lon, zoom);
-    const [width, height] = pin.box ?? pin.size ?? [0, 0];
-    const x = at.x + (pin.offset?.[0] ?? 0);
-    const y = at.y + (pin.offset?.[1] ?? 0) + (pin.lift ?? 0);
-    // Two pixels of overlap is not worth hiding a pin for.
-    const rect: [number, number, number, number, boolean] = [x - width / 2 + 2, y - height / 2 + 2, x + width / 2 - 2, y + height / 2 - 2, Boolean(pin.plate)];
-    const hit = placed.some((other) => !(pin.camera && other[4]) && rect[0] < other[2] && rect[2] > other[0] && rect[1] < other[3] && rect[3] > other[1]);
-    if (hit && !pin.keep) continue;
-    placed.push(rect);
-    shown.add(pin);
-  }
-  return pins.filter((pin) => shown.has(pin));
-}
-
 /** What a popup or a hover tip shows, and where. */
 interface Bubble {
   at: [number, number];
@@ -293,15 +81,6 @@ interface Bubble {
 }
 
 const lngLat = (points: LatLon[]) => points.map(([lat, lon]) => [lon, lat]);
-const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
-/** Cameras closer than this on screen share one pin until the reader zooms in. */
-const CLUSTER_PX = 34;
-const CLUSTER_BELOW_ZOOM = 11;
-const worldPx = (lat: number, lon: number, zoom: number) => {
-  const scale = 256 * 2 ** zoom;
-  const sin = Math.sin((lat * Math.PI) / 180);
-  return { x: ((lon + 180) / 360) * scale, y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * scale };
-};
 
 export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, onClearTrip }: Props) {
   const cell = useRef<HTMLDivElement>(null);
@@ -484,79 +263,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
         if (off) return;
         // Everything of ours goes under the base map's labels, so names and shields stay readable.
         const labels = gl.getStyle().layers.find((layer) => layer.type === "symbol")?.id;
-        gl.addSource("counties", { type: "geojson", data: EMPTY });
-        gl.addLayer({ id: "counties-fill", type: "fill", source: "counties", paint: { "fill-color": ["get", "fill"], "fill-opacity": ["get", "wash"] } }, labels);
-        gl.addLayer(
-          {
-            id: "counties-line",
-            type: "line",
-            source: "counties",
-            filter: ["!=", ["get", "name"], "Marathon"],
-            paint: { "line-color": "#16302c", "line-opacity": 0.32, "line-width": 1, "line-dasharray": [3, 5] },
-          },
-          labels,
-        );
-        gl.addLayer(
-          {
-            id: "counties-home",
-            type: "line",
-            source: "counties",
-            filter: ["==", ["get", "name"], "Marathon"],
-            paint: { "line-color": "#16302c", "line-opacity": 0.5, "line-width": 2 },
-          },
-          labels,
-        );
-        const round = { "line-cap": "round", "line-join": "round" } as const;
-        for (const source of ["roads", "parts"]) {
-          gl.addSource(source, { type: "geojson", data: EMPTY, promoteId: "id" });
-          gl.addLayer(
-            {
-              id: `${source}-casing`,
-              type: "line",
-              source,
-              layout: { ...round, "line-sort-key": ["get", "sort"] },
-              paint: {
-                "line-color": ["case", ["get", "previewed"], "#16302c", "#ffffff"],
-                "line-width": ["case", ["get", "previewed"], 11, 9],
-                "line-opacity": ["case", ["get", "previewed"], 0.9, ["get", "lit"], 0.95, 0.35],
-              },
-            },
-            labels,
-          );
-          gl.addLayer(
-            {
-              id: source,
-              type: "line",
-              source,
-              layout: { ...round, "line-sort-key": ["get", "sort"] },
-              paint: {
-                "line-color": ["get", "color"],
-                "line-width": ["case", ["boolean", ["feature-state", "hover"], false], 8, 5],
-                "line-opacity": ["case", ["any", ["get", "previewed"], ["get", "lit"]], 1, 0.28],
-              },
-            },
-            labels,
-          );
-        }
-        // The colors a replay frame has just left, fading out over the new ones.
-        gl.addSource("fade", { type: "geojson", data: EMPTY });
-        gl.addLayer(
-          { id: "roads-fade", type: "line", source: "fade", layout: round, paint: { "line-color": ["get", "color"], "line-width": 5, "line-opacity": 0 } },
-          labels,
-        );
-        gl.addLayer(
-          {
-            id: "roads-alert",
-            type: "line",
-            source: "roads",
-            filter: ["get", "alert"],
-            layout: { "line-join": "round" },
-            paint: { "line-color": "#ffffff", "line-width": 2, "line-opacity": ["case", ["get", "lit"], 0.9, 0.3], "line-dasharray": DASHES[0]! },
-          },
-          labels,
-        );
-        // A wide, all but invisible line over each stretch: an easier target than five pixels.
-        gl.addLayer({ id: "roads-hit", type: "line", source: "roads", layout: round, paint: { "line-color": "#000", "line-opacity": 0.01, "line-width": 18 } });
+        addLayers(gl, labels);
 
         let hovered: number | null = null;
         const unhover = () => {
@@ -885,7 +592,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
           offset: [0, 23],
           z: 2,
           rank: 40,
-          label: `${report.inches} inches of snow measured, ${report.place}`,
+          label: `${report.inches}″ of snow measured, ${report.place}`,
           onClick: open(
             [report.lon, report.lat],
             <>
@@ -913,7 +620,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
           opacity: dim(station),
           z: 3,
           rank: inArea(station) ? 35 : 30,
-          label: `Roadside sensor, ${station.temp} degrees: ${station.name}`,
+          label: `${station.temp}° at the roadside sensor, ${station.name}`,
           onClick: open(
             [station.lon, station.lat],
             <>
@@ -1075,6 +782,11 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
       const marker = new maplibregl.Marker({ element: el, offset: pin.offset, opacity: String(pin.opacity ?? 1) }).setLngLat([pin.lon, pin.lat]).addTo(map);
       // After addTo: MapLibre leaves z-index alone, so the stacking is ours to set.
       el.style.zIndex = String(pin.z ?? 0);
+      // MapLibre names every marker "Map marker". A town's plate is scenery: the route's towns are in the lists.
+      if (!pin.onClick) {
+        el.removeAttribute("aria-label");
+        el.setAttribute("aria-hidden", "true");
+      }
       return marker;
     });
     return () => made.forEach((marker) => marker.remove());
