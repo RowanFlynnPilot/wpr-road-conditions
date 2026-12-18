@@ -1,12 +1,11 @@
-import L, { type LatLngBoundsExpression } from "leaflet";
-import { conditionOf, frames, nearest } from "../replay";
-import { Basemap } from "./Basemap";
-import { Replay } from "./Replay";
-import "leaflet/dist/leaflet.css";
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { GeoJSON, ImageOverlay, MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import maplibregl, { type GeoJSONSource, type Map as GLMap, type StyleSpecification } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import type { Feature, FeatureCollection } from "geojson";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { COUNTIES } from "../assets/counties";
 import { track } from "../analytics";
+import { restyle } from "../basemapStyle";
 import {
   CONDITION_COLOR,
   CONDITION_ORDER,
@@ -18,28 +17,26 @@ import {
   snowShort,
   whenExact,
 } from "../conditions";
+import { conditionOf, frames, nearest } from "../replay";
 import { shapeFor, type Area, type Camera, type Conditions, type LatLon, type Segment } from "../types";
+import { Replay } from "./Replay";
 
+/**
+ * The map, drawn by MapLibre on OpenFreeMap's vector tiles (no key, no request limit). The
+ * highways, county outlines, radar and the two Weather Service pictures are layers of the map
+ * itself, under the base map's own labels; towns, cameras, sensors and incidents are HTML pins.
+ * Without WebGL the map cannot draw at all, and the section says so.
+ */
 const WAUSAU: LatLon = [44.9591, -89.6301];
+const STYLE = "https://tiles.openfreemap.org/styles/positron";
 const RADAR = "https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png";
+const RADAR_CREDIT = 'Radar: <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>';
 
-// On a touch screen one finger scrolls the page and two move the map, so the
-// map can never trap a reader halfway down the article.
 const TOUCH = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 const REDUCED = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const CAMERA_SVG =
   '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.5-2h7L17 8h3v11H4Z"/><circle cx="12" cy="13" r="3"/></svg>';
-
-const icon = (className: string, html: string, size: number) =>
-  L.divIcon({ className: `pin ${className}`, html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
-
-const ICONS = {
-  camera: icon("pin--camera", CAMERA_SVG, 24),
-  urgent: icon("pin--urgent", "!", 26),
-  routine: icon("pin--routine", "", 14),
-  sign: icon("pin--sign", "", 16),
-};
 
 // The last hour of radar, oldest first. IEM keeps each five-minute frame under its own layer name.
 const RADAR_FRAMES = [
@@ -64,33 +61,36 @@ interface Town {
   areas: string[];
 }
 
+const escape = (text: string) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+
 /** A town's name as a small plate, with its forecast snow when there is any. */
-const townIcon = (town: Town, mine: boolean) => {
+const townHtml = (town: Town, mine: boolean) => {
   const snowy = town.snow !== null && town.snow >= 0.1;
   const depth = !snowy ? "" : town.snow! >= 6 ? " map-town--heavy" : town.snow! >= 2 ? " map-town--some" : "";
-  return L.divIcon({
-    className: "town-anchor",
-    html:
-      `<span class="map-town${mine ? " map-town--mine" : ""}${depth}">${town.name}` +
-      (snowy ? `<b>${snowShort(town.snow!)}</b>` : "") +
-      "</span>",
-    iconSize: [0, 0],
-  });
+  return (
+    `<span class="map-town${mine ? " map-town--mine" : ""}${depth}">${escape(town.name)}` +
+    (snowy ? `<b>${snowShort(town.snow!)}</b>` : "") +
+    "</span>"
+  );
 };
-
-const tempIcon = (temp: number) =>
-  L.divIcon({ className: "pin pin--temp", html: `${temp}°`, iconSize: [34, 20], iconAnchor: [17, 10] });
-
-// Hung just under its point, so a report at a town sits below the town's plate, not behind it.
-const reportIcon = (inches: number) =>
-  L.divIcon({ className: "pin pin--snow", html: `${inches}″`, iconSize: [40, 20], iconAnchor: [20, -13] });
 
 // The Weather Prediction Center's winter storm severity index for the next three days, as one
 // picture of the region: a fixed box, so every reader asks for the same image.
-const IMPACT_BOX: [[number, number], [number, number]] = [[43.5, -92.4], [46.7, -87.0]];
+const BOX = { south: 43.5, west: -92.4, north: 46.7, east: -87.0 };
+const BOX_CORNERS: [[number, number], [number, number], [number, number], [number, number]] = [
+  [BOX.west, BOX.north],
+  [BOX.east, BOX.north],
+  [BOX.east, BOX.south],
+  [BOX.west, BOX.south],
+];
+const EARTH = 6378137;
+const mercator = (lat: number, lon: number) => ({
+  x: (EARTH * lon * Math.PI) / 180,
+  y: EARTH * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)),
+});
 const IMPACT_URL = (() => {
-  const a = L.CRS.EPSG3857.project(L.latLng(IMPACT_BOX[0]));
-  const b = L.CRS.EPSG3857.project(L.latLng(IMPACT_BOX[1]));
+  const a = mercator(BOX.south, BOX.west);
+  const b = mercator(BOX.north, BOX.east);
   const width = 900;
   const height = Math.round((width * (b.y - a.y)) / (b.x - a.x));
   return (
@@ -155,51 +155,6 @@ interface Props {
   onClearTrip: () => void;
 }
 
-/** Opened from the keyboard, a popup takes focus so its buttons can be reached; closing hands it back. */
-function PopupFocus() {
-  const keyboard = useRef(false);
-  useEffect(() => {
-    const key = () => (keyboard.current = true);
-    const pointer = () => (keyboard.current = false);
-    window.addEventListener("keydown", key, true);
-    window.addEventListener("pointerdown", pointer, true);
-    return () => {
-      window.removeEventListener("keydown", key, true);
-      window.removeEventListener("pointerdown", pointer, true);
-    };
-  }, []);
-  useMapEvents({
-    popupopen: (event) => {
-      if (!keyboard.current) return;
-      const box = event.popup.getElement();
-      const first = box?.querySelector<HTMLElement>(".leaflet-popup-content button, .leaflet-popup-content a[href]");
-      (first ?? box?.querySelector<HTMLElement>(".leaflet-popup-close-button"))?.focus();
-    },
-    popupclose: (event) => {
-      if (!keyboard.current) return;
-      const source = (event.popup as L.Popup & { _source?: L.Layer & { getElement?: () => HTMLElement | undefined } })._source;
-      source?.getElement?.()?.focus();
-    },
-  });
-  return null;
-}
-
-function ZoomWatch({ onZoom }: { onZoom: (zoom: number) => void }) {
-  const map = useMapEvents({ zoomend: () => onZoom(map.getZoom()) });
-  return null;
-}
-
-/** Full screen, a finger may move the map: there is no page behind it to scroll. */
-function TouchDrag({ on }: { on: boolean }) {
-  const map = useMap();
-  useEffect(() => {
-    if (!TOUCH) return;
-    if (on) map.dragging.enable();
-    else map.dragging.disable();
-  }, [map, on]);
-  return null;
-}
-
 /** The camera's current picture, fetched only when its pin is pointed at. */
 function CameraPeek({ camera, stamp }: { camera: Camera; stamp: number }) {
   const [offline, setOffline] = useState(false);
@@ -221,40 +176,6 @@ function CameraPeek({ camera, stamp }: { camera: Camera; stamp: number }) {
       <span className="peek__name">{camera.location}</span>
       <span className="peek__hint">Click for live video</span>
     </span>
-  );
-}
-
-/** The map changes width when the layout does (beside the cards, or under them). */
-function KeepSized() {
-  const map = useMap();
-  useEffect(() => {
-    const observer = new ResizeObserver(() => map.invalidateSize());
-    observer.observe(map.getContainer());
-    return () => observer.disconnect();
-  }, [map]);
-  return null;
-}
-
-/** The routes that use a stretch, as buttons in its popup: the map picks a card too. */
-function RouteLinks({ routes, onSelect }: { routes: Area[]; onSelect: (id: string) => void }) {
-  const map = useMap();
-  if (routes.length === 0) return null;
-  return (
-    <div className="popup__routes">
-      <p>{routes.length === 1 ? "On the route" : "On the routes"}</p>
-      {routes.map((route) => (
-        <button
-          key={route.id}
-          type="button"
-          onClick={() => {
-            map.closePopup();
-            onSelect(route.id);
-          }}
-        >
-          {route.label}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -281,27 +202,72 @@ function usePinned(cell: RefObject<HTMLDivElement | null>, inner: RefObject<HTML
   }, [cell, inner]);
 }
 
-function FitToArea({ points, full }: { points: LatLon[]; full: boolean }) {
-  const map = useMap();
-  useEffect(() => {
-    if (points.length === 0) return;
-    map.invalidateSize();
-    const bounds = points as LatLngBoundsExpression;
-    if (REDUCED) map.fitBounds(bounds, { padding: [28, 28] });
-    else map.flyToBounds(bounds, { padding: [28, 28], duration: 0.8 });
-    // `full`: the frame has just changed shape, so the same route needs fitting again.
-  }, [map, points, full]);
-  return null;
+/** The routes that use a stretch, as buttons in its popup: the map picks a card too. */
+function RouteLinks({ routes, onSelect }: { routes: Area[]; onSelect: (id: string) => void }) {
+  if (routes.length === 0) return null;
+  return (
+    <div className="popup__routes">
+      <p>{routes.length === 1 ? "On the route" : "On the routes"}</p>
+      {routes.map((route) => (
+        <button key={route.id} type="button" onClick={() => onSelect(route.id)}>
+          {route.label}
+        </button>
+      ))}
+    </div>
+  );
 }
+
+/** A pin on the map: plain HTML, so the page's own styles dress it. */
+interface Pin {
+  key: string;
+  className: string;
+  html: string;
+  lat: number;
+  lon: number;
+  size?: [number, number];
+  /** Pixels right and down from the point. */
+  offset?: [number, number];
+  opacity?: number;
+  z?: number;
+  label?: string;
+  onClick?: (el: HTMLElement) => void;
+  onEnter?: () => void;
+  onLeave?: () => void;
+}
+
+/** What a popup or a hover tip shows, and where. */
+interface Bubble {
+  at: [number, number];
+  node: ReactNode;
+  offset?: number;
+}
+
+const lngLat = (points: LatLon[]) => points.map(([lat, lon]) => [lon, lat]);
+const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
+/** Cameras closer than this on screen share one pin until the reader zooms in. */
+const CLUSTER_PX = 34;
+const CLUSTER_BELOW_ZOOM = 11;
+const worldPx = (lat: number, lon: number, zoom: number) => {
+  const scale = 256 * 2 ** zoom;
+  const sin = Math.sin((lat * Math.PI) / 180);
+  return { x: ((lon + 180) / 360) * scale, y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * scale };
+};
 
 export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, onClearTrip }: Props) {
   const cell = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   usePinned(cell, inner);
-  const previewed = (item: { areas: string[] }) => hoverId !== null && hoverId !== areaId && item.areas.includes(hoverId);
-  const routesOf = (item: { areas: string[] }) =>
-    data.areas.filter((a) => a.strip !== null && a.id !== areaId && item.areas.includes(a.id));
+  const [map, setMap] = useState<GLMap | null>(null);
+  const [failed, setFailed] = useState(false);
   const [zoom, setZoom] = useState(9);
+  const [popup, setPopup] = useState<Bubble | null>(null);
+  const [tip, setTip] = useState<Bubble | null>(null);
+  const [popupBox] = useState(() => document.createElement("div"));
+  const [tipBox] = useState(() => document.createElement("div"));
+  /** The pin a popup was opened from with the keyboard: focus returns to it on close. */
+  const opener = useRef<HTMLElement | null>(null);
+  const keyboard = useRef(false);
 
   // Radar loop: null shows the live frame only; a number is the frame on screen while playing.
   const [frame, setFrame] = useState<number | null>(null);
@@ -327,12 +293,6 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
     };
   }, [full]);
 
-  // Where the picked route's stretches sit along it (0 at the start), so they can light up in travel order.
-  const along = useMemo(() => {
-    const strip = data.areas.find((a) => a.id === areaId)?.strip;
-    return new Map(strip?.spans.map((span) => [span.id, span.from]) ?? []);
-  }, [data.areas, areaId]);
-
   // Every town a route stops at, once, with the snow it expects.
   const towns = useMemo(() => {
     const seen = new Map<string, Town>();
@@ -346,20 +306,13 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
           town.major ||= end;
           town.areas.push(area.id);
         } else {
-          seen.set(stop.name, {
-            name: stop.name,
-            lat: stop.lat,
-            lon: stop.lon,
-            snow: stop.forecast?.snow ?? null,
-            major: end,
-            areas: [area.id],
-          });
+          seen.set(stop.name, { name: stop.name, lat: stop.lat, lon: stop.lon, snow: stop.forecast?.snow ?? null, major: end, areas: [area.id] });
         }
       });
     }
     return [...seen.values()];
   }, [data.areas]);
-  const townNames = useMemo(() => towns.map((town) => town.name), [towns]);
+
   const [layers, setLayers] = useState<Record<Layer, boolean>>({
     // Radar starts on when there is something to see.
     radar: data.alerts.length > 0 || (data.outlook?.[0]?.snow ?? 0) > 0,
@@ -376,7 +329,6 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
   // Which highway stretches are lit: the planned trip's when there is one, else the selected area's.
   const tripKey = trip ? trip.ids.join() : "";
   const tripIds = useMemo(() => (tripKey ? new Set(tripKey.split(",").map(Number)) : null), [tripKey]);
-  const lit = (segment: { id: number; areas: string[] }) => (tripIds ? tripIds.has(segment.id) : inArea(segment));
   // The last day of reports for what is lit, and the run the map is showing (null: now).
   const past = useMemo(
     () => frames(data.history, data.segments, (segment) => (tripIds ? tripIds.has(segment.id) : segment.areas.includes(areaId))),
@@ -384,20 +336,14 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
   );
   const [replayAt, setReplayAt] = useState<number | null>(null);
   const replay = past && replayAt !== null ? nearest(past, replayAt) : null;
-  const partly = (segment: Segment) => !tripIds && inArea(segment) && Boolean(segment.parts?.[areaId]);
   // Only the lit geometry: a refresh that changes nothing must not move the map.
   const areaPoints = useMemo(
     () => data.segments.filter((s) => (tripIds ? tripIds.has(s.id) : s.areas.includes(areaId))).flatMap((s) => (tripIds ? s.lines : shapeFor(s, areaId)).flat()),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [areaId, tripKey, data.segments.length],
   );
-  // The last day of reports for the area on screen, and the run the map is showing (null: now).
-  // Draw the worst conditions last so they sit on top where segments overlap.
   const segments = useMemo(
-    () =>
-      data.segments
-        .map((segment) => (replay ? { ...segment, condition: conditionOf(replay.ranks[String(segment.id)]) } : segment))
-        .sort((a, b) => CONDITION_ORDER.indexOf(b.condition) - CONDITION_ORDER.indexOf(a.condition)),
+    () => data.segments.map((segment) => (replay ? { ...segment, condition: conditionOf(replay.ranks[String(segment.id)]) } : segment)),
     [data.segments, replay],
   );
   // Counties under a Weather Service alert, by the most serious kind in force there.
@@ -423,6 +369,615 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
     roadwork: data.events.some((e) => !isUrgent(e)),
   };
 
+  // What the map's own handlers need, as it stands on the latest render.
+  const latest = useRef({ segments, data, areaId, now, onSelect });
+  latest.current = { segments, data, areaId, now, onSelect };
+
+  // --- The map itself, made once -------------------------------------------------
+  useEffect(() => {
+    let made: GLMap | null = null;
+    let off = false;
+    const sawKey = () => (keyboard.current = true);
+    const sawPointer = () => (keyboard.current = false);
+    window.addEventListener("keydown", sawKey, true);
+    window.addEventListener("pointerdown", sawPointer, true);
+    (async () => {
+      // Without the base map's style the highways still draw, on plain paper.
+      const style: StyleSpecification = await fetch(STYLE)
+        .then((reply) => (reply.ok ? reply.json() : Promise.reject(new Error(String(reply.status)))))
+        .then((json) => restyle(json, towns.map((town) => town.name)) as StyleSpecification)
+        .catch(() => ({ version: 8, sources: {}, layers: [{ id: "background", type: "background", paint: { "background-color": "#f3eee3" } }] }) as StyleSpecification);
+      if (off || !box.current) return;
+      try {
+        made = new maplibregl.Map({
+          container: box.current,
+          style,
+          center: [WAUSAU[1], WAUSAU[0]],
+          zoom: 8,
+          minZoom: 5,
+          maxZoom: 15,
+          dragRotate: false,
+          pitchWithRotate: false,
+          maxPitch: 0,
+          // One finger (or the wheel) scrolls the page; two fingers (or Ctrl and the wheel) move
+          // the map, so it can never trap a reader halfway down the article.
+          cooperativeGestures: !full,
+          attributionControl: false,
+        });
+      } catch {
+        setFailed(true); // no WebGL
+        return;
+      }
+      const gl = made;
+      // The credits fold behind an "i" so they never cover the map's own buttons; a tap opens them.
+      const credits = new maplibregl.AttributionControl({ compact: true });
+      gl.addControl(credits, "bottom-right");
+      // (MapLibre opens them whenever a layer's credit changes; the stylesheet keeps them folded
+      // until they are pointed at or focused.)
+      gl.touchZoomRotate.disableRotation();
+      gl.keyboard.disableRotation();
+      gl.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
+      // A frame on another site may not ask where the reader is.
+      if (!embedded) gl.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }), "top-left");
+      gl.on("zoomend", () => setZoom(gl.getZoom()));
+      gl.on("load", () => {
+        if (off) return;
+        // Everything of ours goes under the base map's labels, so names and shields stay readable.
+        const labels = gl.getStyle().layers.find((layer) => layer.type === "symbol")?.id;
+        gl.addSource("counties", { type: "geojson", data: EMPTY });
+        gl.addLayer({ id: "counties-fill", type: "fill", source: "counties", paint: { "fill-color": ["get", "fill"], "fill-opacity": ["get", "wash"] } }, labels);
+        gl.addLayer(
+          {
+            id: "counties-line",
+            type: "line",
+            source: "counties",
+            filter: ["!=", ["get", "name"], "Marathon"],
+            paint: { "line-color": "#16302c", "line-opacity": 0.32, "line-width": 1, "line-dasharray": [3, 5] },
+          },
+          labels,
+        );
+        gl.addLayer(
+          {
+            id: "counties-home",
+            type: "line",
+            source: "counties",
+            filter: ["==", ["get", "name"], "Marathon"],
+            paint: { "line-color": "#16302c", "line-opacity": 0.5, "line-width": 2 },
+          },
+          labels,
+        );
+        const round = { "line-cap": "round", "line-join": "round" } as const;
+        for (const source of ["roads", "parts"]) {
+          gl.addSource(source, { type: "geojson", data: EMPTY, promoteId: "id" });
+          gl.addLayer(
+            {
+              id: `${source}-casing`,
+              type: "line",
+              source,
+              layout: { ...round, "line-sort-key": ["get", "sort"] },
+              paint: {
+                "line-color": ["case", ["get", "previewed"], "#16302c", "#ffffff"],
+                "line-width": ["case", ["get", "previewed"], 11, 9],
+                "line-opacity": ["case", ["get", "previewed"], 0.9, ["get", "lit"], 0.95, 0.35],
+              },
+            },
+            labels,
+          );
+          gl.addLayer(
+            {
+              id: source,
+              type: "line",
+              source,
+              layout: { ...round, "line-sort-key": ["get", "sort"] },
+              paint: {
+                "line-color": ["get", "color"],
+                "line-width": ["case", ["boolean", ["feature-state", "hover"], false], 8, 5],
+                "line-opacity": ["case", ["any", ["get", "previewed"], ["get", "lit"]], 1, 0.28],
+              },
+            },
+            labels,
+          );
+        }
+        // A wide, all but invisible line over each stretch: an easier target than five pixels.
+        gl.addLayer({ id: "roads-hit", type: "line", source: "roads", layout: round, paint: { "line-color": "#000", "line-opacity": 0.01, "line-width": 18 } });
+
+        let hovered: number | null = null;
+        const unhover = () => {
+          if (hovered !== null) gl.setFeatureState({ source: "roads", id: hovered }, { hover: false });
+          hovered = null;
+          gl.getCanvas().style.cursor = "";
+          setTip(null);
+        };
+        gl.on("mousemove", "roads-hit", (event) => {
+          if (TOUCH) return;
+          const id = event.features?.[0]?.id as number | undefined;
+          const segment = latest.current.segments.find((s) => s.id === id);
+          if (!segment) return;
+          if (hovered !== segment.id) {
+            unhover();
+            hovered = segment.id;
+            gl.setFeatureState({ source: "roads", id: hovered }, { hover: true });
+          }
+          gl.getCanvas().style.cursor = "pointer";
+          setTip({
+            at: [event.lngLat.lng, event.lngLat.lat],
+            node: (
+              <span className="road-tip">
+                <strong>{segment.roadway}</strong>
+                <span className="swatch" style={{ background: CONDITION_COLOR[segment.condition] }} />
+                {segment.condition}
+              </span>
+            ),
+          });
+        });
+        gl.on("mouseleave", "roads-hit", unhover);
+        // A click on bare map closes the popup; one on a stretch replaces it (the handler below runs after).
+        gl.on("click", () => setPopup(null));
+        gl.on("click", "roads-hit", (event) => {
+          const id = event.features?.[0]?.id as number | undefined;
+          const { segments: all, data: d, areaId: picked, now: at, onSelect: select } = latest.current;
+          const segment = all.find((s) => s.id === id);
+          if (!segment) return;
+          const routes = d.areas.filter((a) => a.strip !== null && a.id !== picked && segment.areas.includes(a.id));
+          opener.current = null;
+          setTip(null);
+          setPopup({
+            at: [event.lngLat.lng, event.lngLat.lat],
+            node: (
+              <>
+                <p className="popup__title">{segment.roadway}</p>
+                <p>{segment.location.replace(/\s*\(Driving\)\s*$/i, "")}</p>
+                <p>
+                  <span className="swatch" style={{ background: CONDITION_COLOR[segment.condition] }} /> <strong>{segment.condition}</strong> · surface{" "}
+                  {segment.surface.toLowerCase()}
+                </p>
+                <p className="mono popup__time">Reported {ago(segment.updated, at)}</p>
+                <RouteLinks
+                  routes={routes}
+                  onSelect={(route) => {
+                    setPopup(null);
+                    select(route);
+                  }}
+                />
+              </>
+            ),
+          });
+        });
+        setMap(gl);
+      });
+    })();
+    return () => {
+      off = true;
+      window.removeEventListener("keydown", sawKey, true);
+      window.removeEventListener("pointerdown", sawPointer, true);
+      made?.remove();
+      setMap(null);
+    };
+    // Made once: what changes afterwards is pushed into the map by the effects below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Frames what is lit; called again when the map changes shape. */
+  const refit = useRef<(duration: number) => void>(() => {});
+  // The map changes shape when the layout does (beside the cards, under them, full screen).
+  useEffect(() => {
+    if (!map) return;
+    let width = map.getContainer().offsetWidth;
+    let height = map.getContainer().offsetHeight;
+    const observer = new ResizeObserver(() => {
+      map.resize();
+      const box = map.getContainer();
+      // A real change of shape (not a scrollbar coming or going): frame the route again.
+      if (Math.abs(box.offsetWidth - width) > 40 || Math.abs(box.offsetHeight - height) > 40) refit.current(0);
+      width = box.offsetWidth;
+      height = box.offsetHeight;
+    });
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map]);
+
+  // Full screen there is no page behind the map to scroll, so one finger may move it.
+  useEffect(() => {
+    if (!map) return;
+    if (full) map.cooperativeGestures.disable();
+    else map.cooperativeGestures.enable();
+  }, [map, full]);
+
+  // --- Counties, washed where a Weather Service alert is in force ------------------
+  useEffect(() => {
+    if (!map) return;
+    const features = COUNTIES.features.map((feature) => {
+      const tier = alerted.get(feature.properties.name);
+      const home = feature.properties.name === "Marathon";
+      return {
+        ...feature,
+        properties: {
+          name: feature.properties.name,
+          fill: tier ? ALERT_FILL[tier].color : "#3a867c",
+          wash: tier ? ALERT_FILL[tier].opacity : home ? 0.07 : 0.035,
+        },
+      };
+    });
+    (map.getSource("counties") as GeoJSONSource).setData({ type: "FeatureCollection", features });
+  }, [map, alerted]);
+
+  // --- Highways -----------------------------------------------------------------
+  useEffect(() => {
+    if (!map) return;
+    const lit = (segment: Segment) => (tripIds ? tripIds.has(segment.id) : segment.areas.includes(areaId));
+    // A route that leaves a stretch part-way lights only the part it drives.
+    const partly = (segment: Segment) => !tripIds && segment.areas.includes(areaId) && Boolean(segment.parts?.[areaId]);
+    const previewed = (segment: Segment) => hoverId !== null && hoverId !== areaId && segment.areas.includes(hoverId);
+    const feature = (segment: Segment, lines: LatLon[][], on: boolean, bold: boolean): Feature => ({
+      type: "Feature",
+      geometry: { type: "MultiLineString", coordinates: lines.map(lngLat) },
+      properties: {
+        id: segment.id,
+        color: CONDITION_COLOR[segment.condition],
+        lit: on,
+        previewed: bold,
+        // The worst conditions are drawn last, on top where stretches overlap.
+        sort: -CONDITION_ORDER.indexOf(segment.condition),
+      },
+    });
+    (map.getSource("roads") as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: segments.map((segment) => feature(segment, segment.lines, lit(segment) && !partly(segment), previewed(segment))),
+    });
+    (map.getSource("parts") as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: segments.filter(partly).map((segment) => feature(segment, shapeFor(segment, areaId), true, false)),
+    });
+  }, [map, segments, areaId, hoverId, tripIds]);
+
+  // --- Radar and the two Weather Service pictures ---------------------------------
+  const drawn = useRef(new Map<string, string>());
+  useEffect(() => {
+    if (!map) return;
+    const stamp = data.generatedAt;
+    const radar = (suffix: string) => ({
+      type: "raster" as const,
+      tiles: [`${RADAR.replace("900913", `900913${suffix}`)}?t=${stamp}`],
+      tileSize: 256,
+      attribution: RADAR_CREDIT,
+    });
+    const picture = (url: string) => ({ type: "image" as const, url, coordinates: BOX_CORNERS });
+    const wanted: Record<string, { source: Parameters<GLMap["addSource"]>[1]; opacity: number } | null> = {
+      // A new picture each hour at most: the index is issued a few times a day.
+      impact: layers.impact && available.impact ? { source: picture(`${IMPACT_URL}&t=${Math.floor(stamp / 3600)}`), opacity: 0.55 } : null,
+      // The analysis is made once a day.
+      depth: layers.depth && available.depth ? { source: picture(`${DEPTH_URL}&t=${Math.floor(stamp / (6 * 3600))}`), opacity: 0.6 } : null,
+      "radar-live": layers.radar && frame === null ? { source: radar(""), opacity: 0.6 } : null,
+    };
+    // All six frames stay loaded while playing; only one is visible at a time.
+    RADAR_FRAMES.forEach((item, index) => {
+      wanted[`radar-${index}`] = layers.radar && frame !== null ? { source: radar(item.layer), opacity: index === frame ? 0.6 : 0 } : null;
+    });
+    for (const [id, want] of Object.entries(wanted)) {
+      const key = want ? JSON.stringify(want.source) : "";
+      if ((drawn.current.get(id) ?? "") !== key) {
+        if (map.getLayer(id)) map.removeLayer(id);
+        if (map.getSource(id)) map.removeSource(id);
+        drawn.current.delete(id);
+        if (want) {
+          map.addSource(id, want.source);
+          map.addLayer(
+            { id, type: "raster", source: id, paint: { "raster-opacity": want.opacity, "raster-fade-duration": 0, "raster-opacity-transition": { duration: 0 } } },
+            "counties-fill",
+          );
+          drawn.current.set(id, key);
+        }
+      } else if (want) {
+        map.setPaintProperty(id, "raster-opacity", want.opacity);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, layers.radar, layers.impact, layers.depth, available.impact, available.depth, frame, data.generatedAt]);
+  useEffect(() => {
+    const record = drawn.current;
+    return () => record.clear();
+  }, [map]);
+
+  // --- Fit the map to what is lit --------------------------------------------------
+  useEffect(() => {
+    if (!map || areaPoints.length === 0) return;
+    const bounds = new maplibregl.LngLatBounds();
+    for (const [lat, lon] of areaPoints) bounds.extend([lon, lat]);
+    refit.current = (duration) => {
+      map.resize();
+      // Room for the town plates at the ends of a route, and for the buttons along the bottom.
+      map.fitBounds(bounds, { padding: { top: 46, bottom: 64, left: 40, right: 40 }, maxZoom: 12, duration });
+    };
+    refit.current(REDUCED ? 0 : 800);
+  }, [map, areaPoints]);
+
+  // --- Pins -----------------------------------------------------------------------
+  const halfZoom = Math.round(zoom * 2) / 2;
+  const pins = useMemo<Pin[]>(() => {
+    const list: Pin[] = [];
+    const open =
+      (at: [number, number], node: ReactNode, offset = 14) =>
+      (el: HTMLElement) => {
+        opener.current = keyboard.current ? el : null;
+        setTip(null);
+        setPopup({ at, node, offset });
+      };
+    const routed = data.areas.find((a) => a.id === areaId)?.strip != null;
+    for (const town of towns) {
+      if (!(town.major || halfZoom >= 9 || town.areas.includes(areaId))) continue;
+      const mine = town.areas.includes(areaId) || !routed;
+      list.push({ key: `t${town.name}`, className: "town-anchor", html: townHtml(town, mine), lat: town.lat, lon: town.lon, size: [0, 0], z: 1 });
+    }
+    if (layers.roadwork) {
+      for (const event of data.events.filter((e) => !isUrgent(e))) {
+        list.push({
+          key: `r${event.id}`,
+          className: "pin pin--routine",
+          html: "",
+          lat: event.lat,
+          lon: event.lon,
+          size: [14, 14],
+          opacity: dim(event),
+          z: 3,
+          label: `Roadwork: ${event.roadway}`,
+          onClick: open(
+            [event.lon, event.lat],
+            <>
+              <p className="popup__title" style={{ color: ROUTINE_COLOR }}>
+                {eventLabel(event, now)}
+              </p>
+              <p>{event.description}</p>
+            </>,
+          ),
+        });
+      }
+    }
+    if (layers.reports) {
+      for (const report of reports) {
+        list.push({
+          key: `s${report.lat},${report.lon}`,
+          className: "pin pin--snow",
+          html: `${report.inches}″`,
+          lat: report.lat,
+          lon: report.lon,
+          size: [40, 20],
+          // Hung just under its point, so a report at a town sits below the town's plate, not behind it.
+          offset: [0, 23],
+          z: 2,
+          label: `${report.inches} inches of snow measured, ${report.place}`,
+          onClick: open(
+            [report.lon, report.lat],
+            <>
+              <p className="popup__title">{report.inches}″ of snow measured</p>
+              <p>
+                {report.place}
+                {report.county && `, ${report.county} County`}
+              </p>
+              <p>Reported to the National Weather Service{report.source && ` by: ${report.source.toLowerCase() === "public" ? "the public" : report.source}`}</p>
+              <p className="mono popup__time">Measured {ago(report.at, now)}</p>
+            </>,
+          ),
+        });
+      }
+    }
+    if (layers.temps) {
+      for (const station of data.stations) {
+        list.push({
+          key: `w${station.id}`,
+          className: "pin pin--temp",
+          html: `${station.temp}°`,
+          lat: station.lat,
+          lon: station.lon,
+          size: [34, 20],
+          opacity: dim(station),
+          z: 3,
+          label: `Roadside sensor, ${station.temp} degrees: ${station.name}`,
+          onClick: open(
+            [station.lon, station.lat],
+            <>
+              <p className="popup__title">{station.temp}°F</p>
+              <p>Roadside sensor: {station.name}</p>
+              {station.surface && <p>Pavement sensor reads: {station.surface.toLowerCase()}</p>}
+              {station.vis !== null && <p>Visibility: {station.vis >= 10 ? "10+" : station.vis.toFixed(1)} mi</p>}
+              <p className="mono popup__time">Observed {ago(station.observed, now)}</p>
+            </>,
+          ),
+        });
+      }
+    }
+    for (const sign of data.signs) {
+      list.push({
+        key: `b${sign.id}`,
+        className: "pin pin--sign",
+        html: "",
+        lat: sign.lat,
+        lon: sign.lon,
+        size: [16, 16],
+        opacity: dim(sign),
+        z: 3,
+        label: `Message board: ${sign.name}`,
+        onClick: open(
+          [sign.lon, sign.lat],
+          <>
+            <p className="popup__title">Message board: {sign.name}</p>
+            <div className="sign__board sign__board--popup">
+              {sign.pages.map((page, index) => (
+                <p key={index} className="sign__page">
+                  {page.map((line, i) => (
+                    <span key={i}>{line}</span>
+                  ))}
+                </p>
+              ))}
+            </div>
+          </>,
+        ),
+      });
+    }
+    if (layers.cameras) {
+      // Zoomed out, cameras that would sit on top of each other share one pin with their count.
+      const groups = new Map<string, Camera[]>();
+      for (const camera of data.cameras) {
+        const px = worldPx(camera.lat, camera.lon, halfZoom);
+        const key = halfZoom < CLUSTER_BELOW_ZOOM ? `${Math.floor(px.x / CLUSTER_PX)}:${Math.floor(px.y / CLUSTER_PX)}` : String(camera.id);
+        groups.set(key, [...(groups.get(key) ?? []), camera]);
+      }
+      for (const group of groups.values()) {
+        const lat = group.reduce((sum, c) => sum + c.lat, 0) / group.length;
+        const lon = group.reduce((sum, c) => sum + c.lon, 0) / group.length;
+        const camera = group[0]!;
+        if (group.length === 1) {
+          list.push({
+            key: `c${camera.id}`,
+            className: "pin pin--camera",
+            html: CAMERA_SVG,
+            lat,
+            lon,
+            size: [24, 24],
+            opacity: dim(camera),
+            z: 4,
+            label: `Camera: ${camera.location}`,
+            onClick: () => {
+              setTip(null);
+              onCamera(camera.id);
+            },
+            onEnter: () => setTip({ at: [lon, lat], node: <CameraPeek camera={camera} stamp={data.generatedAt} />, offset: 16 }),
+            onLeave: () => setTip(null),
+          });
+        } else {
+          list.push({
+            key: `g${group.map((c) => c.id).join("-")}`,
+            className: "pin pin--camera pin--cluster",
+            html: String(group.length),
+            lat,
+            lon,
+            size: [28, 28],
+            opacity: group.some(inArea) ? 1 : 0.28,
+            z: 4,
+            label: `${group.length} cameras here: zoom in`,
+            onClick: () => map?.easeTo({ center: [lon, lat], zoom: Math.min(halfZoom + 2, CLUSTER_BELOW_ZOOM + 0.5), duration: REDUCED ? 0 : 500 }),
+          });
+        }
+      }
+    }
+    for (const event of data.events.filter(isUrgent)) {
+      list.push({
+        key: `e${event.id}`,
+        className: "pin pin--urgent",
+        html: "!",
+        lat: event.lat,
+        lon: event.lon,
+        size: [26, 26],
+        opacity: dim(event),
+        z: 6,
+        label: eventLabel(event, now),
+        onClick: open(
+          [event.lon, event.lat],
+          <>
+            <p className="popup__title" style={{ color: URGENT_COLOR }}>
+              {eventLabel(event, now)}
+            </p>
+            <p>{event.description}</p>
+            <p className="mono popup__time">Updated {ago(event.updated, now)}</p>
+          </>,
+          18,
+        ),
+      });
+    }
+    return list;
+    // `now` moves every minute and would rebuild every pin: a popup reads it when its pin is built.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, data, towns, layers, areaId, halfZoom]);
+
+  useEffect(() => {
+    if (!map) return;
+    const made = pins.map((pin) => {
+      const el = document.createElement("div");
+      el.className = pin.className;
+      el.innerHTML = pin.html;
+      if (pin.size) {
+        el.style.width = `${pin.size[0]}px`;
+        el.style.height = `${pin.size[1]}px`;
+      }
+      if (pin.onClick) {
+        el.tabIndex = 0;
+        el.setAttribute("role", "button");
+        if (pin.label) el.setAttribute("aria-label", pin.label);
+        el.style.cursor = "pointer";
+        el.addEventListener("click", (event) => {
+          event.stopPropagation();
+          pin.onClick!(el);
+        });
+        el.addEventListener("keydown", (event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          pin.onClick!(el);
+        });
+      } else {
+        el.style.pointerEvents = "none";
+      }
+      if (pin.onEnter && !TOUCH) {
+        el.addEventListener("mouseenter", pin.onEnter);
+        el.addEventListener("focus", pin.onEnter);
+      }
+      if (pin.onLeave) {
+        el.addEventListener("mouseleave", pin.onLeave);
+        el.addEventListener("blur", pin.onLeave);
+      }
+      const marker = new maplibregl.Marker({ element: el, offset: pin.offset, opacity: String(pin.opacity ?? 1) }).setLngLat([pin.lon, pin.lat]).addTo(map);
+      // After addTo: MapLibre leaves z-index alone, so the stacking is ours to set.
+      el.style.zIndex = String(pin.z ?? 0);
+      return marker;
+    });
+    return () => made.forEach((marker) => marker.remove());
+  }, [map, pins]);
+
+  // --- Popup and hover tip: one of each, filled by React ---------------------------
+  const bubbles = useRef<{ popup: maplibregl.Popup; tip: maplibregl.Popup } | null>(null);
+  useEffect(() => {
+    if (!map) return;
+    const made = {
+      // Closing on a click elsewhere is done by hand (see the map's click handler): MapLibre's own
+      // would also close a popup the same click has just opened on another stretch.
+      popup: new maplibregl.Popup({ maxWidth: "280px", focusAfterOpen: false, closeOnClick: false }).setDOMContent(popupBox),
+      tip: new maplibregl.Popup({ closeButton: false, closeOnClick: false, className: "tip-pop", maxWidth: "none", focusAfterOpen: false }).setDOMContent(tipBox),
+    };
+    made.popup.on("close", () => {
+      setPopup(null);
+      opener.current?.focus();
+      opener.current = null;
+    });
+    bubbles.current = made;
+    return () => {
+      made.popup.remove();
+      made.tip.remove();
+      bubbles.current = null;
+    };
+  }, [map, popupBox, tipBox]);
+  useEffect(() => {
+    const shown = bubbles.current?.popup;
+    if (!map || !shown) return;
+    if (!popup) {
+      shown.remove();
+      return;
+    }
+    shown.setOffset(popup.offset ?? 8).setLngLat(popup.at);
+    if (!shown.isOpen()) shown.addTo(map); // adding an open popup would close it first
+    // Opened from the keyboard, the popup takes focus so its buttons can be reached.
+    if (opener.current) {
+      const element = shown.getElement();
+      (popupBox.querySelector<HTMLElement>("button, a[href]") ?? element?.querySelector<HTMLElement>(".maplibregl-popup-close-button"))?.focus();
+    }
+  }, [map, popup, popupBox]);
+  useEffect(() => {
+    const shown = bubbles.current?.tip;
+    if (!map || !shown) return;
+    if (!tip) shown.remove();
+    else {
+      shown.setOffset(tip.offset ?? 12).setLngLat(tip.at);
+      if (!shown.isOpen()) shown.addTo(map);
+    }
+  }, [map, tip]);
+
   return (
     <div className="explore__map" ref={cell}>
     <section aria-labelledby="map-title" className="section map-section" ref={inner}>
@@ -447,253 +1002,21 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
         </div>
       </div>
       <div className={full ? "map-frame map-frame--full" : "map-frame"}>
-        <MapContainer
-          center={WAUSAU}
-          zoom={9}
-          scrollWheelZoom={false}
-          dragging={!TOUCH}
-          zoomSnap={0.25}
-          className="map"
-        >
-          <Basemap ownTowns={townNames} />
-          {layers.impact && available.impact && (
-            <ImageOverlay
-              // A new picture each hour at most: the index is issued a few times a day.
-              url={`${IMPACT_URL}&t=${Math.floor(data.generatedAt / 3600)}`}
-              bounds={IMPACT_BOX}
-              opacity={0.55}
-              className="tiles-impact"
-              attribution='Storm impact: <a href="https://www.wpc.ncep.noaa.gov/wwd/wssi/wssi.php">Weather Prediction Center</a>'
-            />
-          )}
-          {layers.depth && available.depth && (
-            <ImageOverlay
-              // The analysis is made once a day.
-              url={`${DEPTH_URL}&t=${Math.floor(data.generatedAt / (6 * 3600))}`}
-              bounds={IMPACT_BOX}
-              opacity={0.6}
-              className="tiles-impact"
-              attribution='Snow depth: <a href="https://www.nohrsc.noaa.gov/">NOAA snow analysis</a>'
-            />
-          )}
-          {layers.radar &&
-            (frame === null ? (
-              <TileLayer
-                key={data.generatedAt}
-                className="tiles-radar"
-                url={`${RADAR}?t=${data.generatedAt}`}
-                opacity={0.6}
-                attribution='Radar: <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>'
-              />
-            ) : (
-              // All six frames stay loaded while playing; only one is visible at a time.
-              RADAR_FRAMES.map((item, index) => (
-                <TileLayer
-                  key={item.layer}
-                  className="tiles-radar"
-                  url={`${RADAR.replace("900913", `900913${item.layer}`)}?t=${data.generatedAt}`}
-                  opacity={index === frame ? 0.6 : 0}
-                  attribution='Radar: <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>'
-                />
-              ))
-            ))}
-          <FitToArea points={areaPoints} full={full} />
-          <PopupFocus />
-          <KeepSized />
-          <ZoomWatch onZoom={setZoom} />
-          <TouchDrag on={full} />
-          <GeoJSON
-            // Leaflet styles a layer once, when it is made: a new key redraws it when the alerts change.
-            key={[...alerted].map(([county, tier]) => `${county}:${tier}`).join()}
-            data={COUNTIES}
-            interactive={false}
-            style={(feature) => {
-              const name = feature?.properties.name ?? "";
-              const tier = alerted.get(name);
-              const base =
-                name === "Marathon"
-                  ? { color: "#16302c", weight: 2, opacity: 0.5, fillColor: "#3a867c", fillOpacity: 0.07 }
-                  : { color: "#16302c", weight: 1, opacity: 0.32, dashArray: "3 5", fillColor: "#3a867c", fillOpacity: 0.035 };
-              return tier ? { ...base, fillColor: ALERT_FILL[tier].color, fillOpacity: ALERT_FILL[tier].opacity } : base;
-            }}
-          />
-
-          {segments.map((segment) => (
-            <Polyline
-              key={`casing${segment.id}`}
-              positions={segment.lines}
-              interactive={false}
-              pathOptions={
-                previewed(segment)
-                  ? { color: "#16302c", weight: 11, opacity: 0.9 }
-                  : { color: "#ffffff", weight: 9, opacity: lit(segment) && !partly(segment) ? 0.95 : 0.35 }
-              }
-            />
-          ))}
-          {/* A route that leaves a stretch part-way lights only the part it drives. */}
-          {segments.filter(partly).flatMap((segment) => [
-            <Polyline
-              key={`partcasing${segment.id}:${areaId}`}
-              positions={shapeFor(segment, areaId)}
-              interactive={false}
-              pathOptions={{ color: "#ffffff", weight: 9, opacity: 0.95 }}
-            />,
-            <Polyline
-              key={`part${segment.id}:${areaId}`}
-              positions={shapeFor(segment, areaId)}
-              interactive={false}
-              pathOptions={{ color: CONDITION_COLOR[segment.condition], weight: 5, opacity: 1 }}
-            />,
-          ])}
-          {segments.map((segment) => {
-            const at = along.get(segment.id);
-            return (
-            <Polyline
-              // A picked route's stretches are redrawn so they can light up in order from its start.
-              key={at === undefined ? segment.id : `${segment.id}:${areaId}`}
-              positions={segment.lines}
-              // Leaflet reads a class only when the line is created, so it is a prop of its own:
-              // `pathOptions` is applied afterwards, as a style.
-              className={at === undefined ? undefined : "seg-sweep"}
-              pathOptions={{
-                color: CONDITION_COLOR[segment.condition],
-                weight: 5,
-                opacity: previewed(segment) || (lit(segment) && !partly(segment)) ? 1 : 0.28,
-              }}
-              eventHandlers={{
-                add: (e) => {
-                  const path = (e.target as L.Polyline).getElement() as SVGElement | null;
-                  if (path && at !== undefined) path.style.animationDelay = `${Math.round(250 + at * 900)}ms`;
-                },
-                mouseover: (e) => (e.target as L.Polyline).setStyle({ weight: 8 }),
-                mouseout: (e) => (e.target as L.Polyline).setStyle({ weight: 5 }),
-              }}
-            >
-              {!TOUCH && (
-                <Tooltip sticky direction="top" offset={[0, -8]} className="road-tip">
-                  <strong>{segment.roadway}</strong>
-                  <span className="swatch" style={{ background: CONDITION_COLOR[segment.condition] }} />
-                  {segment.condition}
-                </Tooltip>
-              )}
-              <Popup>
-                <p className="popup__title">{segment.roadway}</p>
-                <p>{segment.location.replace(/\s*\(Driving\)\s*$/i, "")}</p>
-                <p>
-                  <span className="swatch" style={{ background: CONDITION_COLOR[segment.condition] }} />{" "}
-                  <strong>{segment.condition}</strong> · surface {segment.surface.toLowerCase()}
-                </p>
-                <p className="mono popup__time">Reported {ago(segment.updated, now)}</p>
-                <RouteLinks routes={routesOf(segment)} onSelect={onSelect} />
-              </Popup>
-            </Polyline>
-            );
-          })}
-
-          {towns
-            .filter((town) => town.major || zoom >= 9 || town.areas.includes(areaId))
-            .map((town) => {
-              const mine = town.areas.includes(areaId) || data.areas.find((a) => a.id === areaId)?.strip == null;
-              return (
-                <Marker
-                  key={`${town.name}:${mine}:${town.snow}`}
-                  position={[town.lat, town.lon]}
-                  icon={townIcon(town, mine)}
-                  interactive={false}
-                  keyboard={false}
-                  zIndexOffset={-200}
-                />
-              );
-            })}
-
-          {layers.roadwork &&
-            data.events
-              .filter((e) => !isUrgent(e))
-              .map((event) => (
-                <Marker key={`r${event.id}`} position={[event.lat, event.lon]} icon={ICONS.routine} opacity={dim(event)}>
-                  <Popup>
-                    <p className="popup__title" style={{ color: ROUTINE_COLOR }}>
-                      {eventLabel(event, now)}
-                    </p>
-                    <p>{event.description}</p>
-                  </Popup>
-                </Marker>
-              ))}
-          {layers.reports &&
-            reports.map((report) => (
-              <Marker key={`${report.lat},${report.lon}`} position={[report.lat, report.lon]} icon={reportIcon(report.inches)} zIndexOffset={-100}>
-                <Popup>
-                  <p className="popup__title">{report.inches}″ of snow measured</p>
-                  <p>
-                    {report.place}
-                    {report.county && `, ${report.county} County`}
-                  </p>
-                  <p>Reported to the National Weather Service{report.source && ` by: ${report.source.toLowerCase() === "public" ? "the public" : report.source}`}</p>
-                  <p className="mono popup__time">Measured {ago(report.at, now)}</p>
-                </Popup>
-              </Marker>
-            ))}
-          {layers.temps &&
-            data.stations.map((station) => (
-              <Marker key={station.id} position={[station.lat, station.lon]} icon={tempIcon(station.temp)} opacity={dim(station)}>
-                <Popup>
-                  <p className="popup__title">{station.temp}°F</p>
-                  <p>Roadside sensor: {station.name}</p>
-                  {station.surface && <p>Pavement sensor reads: {station.surface.toLowerCase()}</p>}
-                  {station.vis !== null && <p>Visibility: {station.vis >= 10 ? "10+" : station.vis.toFixed(1)} mi</p>}
-                  <p className="mono popup__time">Observed {ago(station.observed, now)}</p>
-                </Popup>
-              </Marker>
-            ))}
-          {data.signs.map((sign) => (
-            <Marker key={sign.id} position={[sign.lat, sign.lon]} icon={ICONS.sign} opacity={dim(sign)}>
-              <Popup>
-                <p className="popup__title">Message board: {sign.name}</p>
-                <div className="sign__board sign__board--popup">
-                  {sign.pages.map((page, index) => (
-                    <p key={index} className="sign__page">
-                      {page.map((line, i) => (
-                        <span key={i}>{line}</span>
-                      ))}
-                    </p>
-                  ))}
-                </div>
-              </Popup>
-            </Marker>
-          ))}
-          {layers.cameras &&
-            data.cameras.map((camera) => (
-              <Marker
-                key={`c${camera.id}`}
-                position={[camera.lat, camera.lon]}
-                icon={ICONS.camera}
-                opacity={dim(camera)}
-                title={`Camera: ${camera.location}`}
-                eventHandlers={{ click: () => onCamera(camera.id) }}
-              >
-                <Tooltip direction="top" offset={[0, -12]} className="peek-tip">
-                  <CameraPeek camera={camera} stamp={data.generatedAt} />
-                </Tooltip>
-              </Marker>
-            ))}
-          {data.events.filter(isUrgent).map((event) => (
-            <Marker
-              key={`e${event.id}`}
-              position={[event.lat, event.lon]}
-              icon={ICONS.urgent}
-              opacity={dim(event)}
-              zIndexOffset={1000}
-            >
-              <Popup>
-                <p className="popup__title" style={{ color: URGENT_COLOR }}>
-                  {eventLabel(event, now)}
-                </p>
-                <p>{event.description}</p>
-                <p className="mono popup__time">Updated {ago(event.updated, now)}</p>
-              </Popup>
-            </Marker>
-          ))}
-        </MapContainer>
+        {failed ? (
+          <div className="map map--none" role="note">
+            <p>
+              <strong>This browser cannot draw the map.</strong> It needs WebGL, which is switched off or missing here. The route cards, the
+              stretch-by-stretch lists and the cameras on this page carry the same report.
+            </p>
+          </div>
+        ) : (
+          // MapLibre puts its own class on the element it draws in, so that element is not React's to restyle.
+          <div className={map ? "map" : "map map--loading"}>
+            <div className="map__gl" ref={box} />
+          </div>
+        )}
+        {popup && createPortal(popup.node, popupBox)}
+        {tip && createPortal(tip.node, tipBox)}
         {trip && (
           <p className="map-trip">
             <span>Trip: {trip.label}</span>
@@ -710,7 +1033,16 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
             </button>
           </p>
         )}
-        {TOUCH && !full && <p className="map-hint">Use two fingers to move the map</p>}
+        {full && (
+          <ul className="map-key" aria-label="Road condition colors">
+            {[...CONDITION_ORDER].reverse().map((condition) => (
+              <li key={condition}>
+                <span className="swatch swatch--line" style={{ background: CONDITION_COLOR[condition] }} />
+                {condition}
+              </li>
+            ))}
+          </ul>
+        )}
         {layers.radar && (
           <button
             type="button"
@@ -778,7 +1110,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
         )}
         {layers.impact && available.impact && (
           <li className="legend__scale">
-            Storm impact, next 3 days:
+            Storm impact, next 3 days (Weather Prediction Center):
             {IMPACT_KEY.map((item) => (
               <span key={item.label}>
                 <span className="swatch swatch--county" style={{ background: item.color }} />
@@ -789,7 +1121,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
         )}
         {layers.depth && available.depth && (
           <li className="legend__scale">
-            Snow on the ground:
+            Snow on the ground (NOAA snow analysis):
             {DEPTH_KEY.map((item) => (
               <span key={item.label}>
                 <span className="swatch swatch--county" style={{ background: item.color }} />

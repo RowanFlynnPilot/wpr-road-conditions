@@ -350,12 +350,32 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
 
 ## Basemap, forecast reading, motion (added Dec 17, 2026)
 
-- Basemap (`Basemap.tsx`): OpenFreeMap's vector tiles (`tiles.openfreemap.org/styles/positron`, no
-  key, no request limit), drawn by MapLibre inside the Leaflet map through
-  `@maplibre/maplibre-gl-leaflet`. `basemapStyle.restyle` recolors it to the page's paper, drops street names
-  and leaves out the town names the page draws itself. MapLibre is loaded only when a map is on
-  the page. Without WebGL, or if the style cannot be read, it falls back to OpenStreetMap's raster
-  tiles (`.tiles-base`). The credit line is OpenFreeMap's required wording.
+- The map is MapLibre GL alone (Leaflet was removed Dec 17, 2026): `RoadMap.tsx` makes one
+  `maplibregl.Map` on OpenFreeMap's vector tiles (`tiles.openfreemap.org/styles/positron`, no key,
+  no request limit). `basemapStyle.restyle` recolors the style to the page's paper, drops street
+  names and leaves out the town names the page draws itself. If the style cannot be read the
+  highways still draw on plain paper. Without WebGL the section shows a note instead of a map
+  (not exercised in a real browser without WebGL).
+- Highways, county outlines, radar and the two Weather Service pictures are map layers, inserted
+  under the base map's first label layer so names and shields stay readable. Roads are one GeoJSON
+  source (`roads`; `parts` for a route that leaves a stretch part-way) restyled by `setData` with
+  `lit`/`previewed`/`color` properties; hover width is feature-state. `roads-hit` is a wide, nearly
+  invisible line for hover and click.
+- Towns, cameras, sensors, signs, snow reports and incidents are HTML markers (`Pin`), rebuilt
+  when the data, layers, area or half-zoom step changes. Below zoom 11 cameras within 34px share
+  a counted pin that zooms in when clicked. Pins are `role="button"` and keyboard operable.
+- One popup and one hover tip exist; React fills them through portals (`popupBox`, `tipBox`). The
+  popup has `closeOnClick: false` and is only `addTo`'d when closed: MapLibre closes an open popup
+  on `addTo`, which used to cancel a popup opened by the same click.
+- MapLibre puts its class on the element it draws in, so that element (`.map__gl`) sits inside
+  the React-styled `.map`; restyling it from React strips `maplibregl-map` and pins spill out.
+- Gestures: `cooperativeGestures` (two fingers, or Ctrl and the wheel) outside full screen, with
+  MapLibre's own hint; the page's "two fingers" hint was removed. A locate button shows when not
+  embedded (a frame on another site may not ask for location). Full screen shows a short color
+  key on the map. The credits are folded behind their "i" by the stylesheet.
+- Dropped in the move: the stretch-by-stretch "sweep" when a route is picked (the map flies to
+  the route instead), and the credit lines for the storm impact and snow depth pictures, whose
+  sources are now named in the legend.
 - CARTO's label-free tiles were rejected: since Sept. 2026 they need a registered key, and their
   terms count a site with advertising as commercial (1 million tiles a month free).
 - Alerts carry `starts` (the Weather Service's `onset`, else `effective`). The forecast chart
