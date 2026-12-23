@@ -56,10 +56,17 @@ export function initAnalytics(): void {
     // Framed in an article (the WordPress embed) or opened on its own.
     embedded: window.self !== window.top ? "yes" : "no",
   });
-  const script = document.createElement("script");
-  script.async = true;
-  script.src = `https://www.googletagmanager.com/gtag/js?id=${ID}`;
-  document.head.appendChild(script);
+  // The tag's own script (about 200 kB) waits until the page has drawn and the browser is idle;
+  // events queue in `dataLayer` meanwhile and are sent, with the page view, once it loads.
+  const load = () => {
+    const script = document.createElement("script");
+    script.async = true;
+    script.src = `https://www.googletagmanager.com/gtag/js?id=${ID}`;
+    document.head.appendChild(script);
+  };
+  const idle = () => ("requestIdleCallback" in window ? requestIdleCallback(load, { timeout: 4000 }) : setTimeout(load, 2000));
+  if (document.readyState === "complete") idle();
+  else window.addEventListener("load", idle, { once: true });
 }
 
 /**

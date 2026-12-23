@@ -1,23 +1,16 @@
 import { Suspense, lazy, startTransition, useEffect, useMemo, useState } from "react";
 import { Alerts } from "./components/Alerts";
 import { Briefing, stormAlert, worstRoute } from "./components/Briefing";
-import { Cameras } from "./components/Cameras";
-import { Events } from "./components/Events";
 import { Flag } from "./components/Flag";
-import { Footer } from "./components/Footer";
 import { Hero } from "./components/Hero";
-import { Outlook } from "./components/Outlook";
 import { RouteCards } from "./components/RouteCards";
 import { RouteSheet } from "./components/RouteSheet";
-import { Signs } from "./components/Signs";
 import { SocialCard } from "./components/SocialCard";
 import { SponsorBanner } from "./components/SponsorBanner";
 import { StatusStrip } from "./components/StatusStrip";
-import { StormRecap } from "./components/StormRecap";
-import { Commute } from "./components/Commute";
 import { commutes } from "./commute";
 import { recap } from "./recap";
-import { TripPlanner, type TripView } from "./components/TripPlanner";
+import type { TripView } from "./components/TripPlanner";
 import { HOME_TOWN, originTowns, withOrigin, withoutLinks } from "./origin";
 import { townSlug } from "./trip";
 import { initAnalytics, track } from "./analytics";
@@ -25,6 +18,27 @@ import type { Conditions } from "./types";
 
 // The map library is a third of the page's code; the headline and cards do not wait for it.
 import { useNear } from "./motion";
+// Everything under the route detail arrives as its own file after the headline has drawn.
+// Their files are all asked for together (`loadBelow`), not one after another as each is reached.
+const FILES = {
+  Cameras: () => import("./components/Cameras"),
+  Events: () => import("./components/Events"),
+  Footer: () => import("./components/Footer"),
+  Outlook: () => import("./components/Outlook"),
+  Signs: () => import("./components/Signs"),
+  StormRecap: () => import("./components/StormRecap"),
+  Commute: () => import("./components/Commute"),
+  TripPlanner: () => import("./components/TripPlanner"),
+};
+const loadBelow = () => Object.values(FILES).forEach((load) => void load());
+const Cameras = lazy(() => FILES.Cameras().then((module) => ({ default: module.Cameras })));
+const Events = lazy(() => FILES.Events().then((module) => ({ default: module.Events })));
+const Footer = lazy(() => FILES.Footer().then((module) => ({ default: module.Footer })));
+const Outlook = lazy(() => FILES.Outlook().then((module) => ({ default: module.Outlook })));
+const Signs = lazy(() => FILES.Signs().then((module) => ({ default: module.Signs })));
+const StormRecap = lazy(() => FILES.StormRecap().then((module) => ({ default: module.StormRecap })));
+const Commute = lazy(() => FILES.Commute().then((module) => ({ default: module.Commute })));
+const TripPlanner = lazy(() => FILES.TripPlanner().then((module) => ({ default: module.TripPlanner })));
 const RoadMap = lazy(() => import("./components/RoadMap").then((module) => ({ default: module.RoadMap })));
 
 const REFRESH_MS = 5 * 60 * 1000;
@@ -111,16 +125,20 @@ export function App() {
   const [hoverId, setHoverId] = useState<string | null>(null);
   // A planned trip drawn on the map in place of the selected area, until a route is picked again.
   const [tripView, setTripView] = useState<TripView | null>(null);
-  // The headline, the cards and the map's place are drawn first; everything under them follows
-  // a moment later as a transition, which React renders in slices without blocking the page.
+  // The page is built in three steps so the headline is on screen as early as it can be: the
+  // banner (0), then the cards, map and route detail (1), then everything under them (2). Each
+  // later step is a transition, which React renders in slices without blocking the page.
   // A trip link is headed for the planner, so it gets the whole page at once.
-  const [below, setBelow] = useState(() => window.location.hash.includes("trip="));
+  const [stage, setStage] = useState(() => (window.location.hash.includes("trip=") ? 2 : 0));
+  const below = stage >= 2;
   const arrived = data !== null;
   useEffect(() => {
-    if (!arrived || below) return;
-    const timer = setTimeout(() => startTransition(() => setBelow(true)), 60);
+    if (!arrived) return;
+    loadBelow();
+    if (stage >= 2) return;
+    const timer = setTimeout(() => startTransition(() => setStage((now) => now + 1)), stage === 0 ? 0 : 60);
     return () => clearTimeout(timer);
-  }, [arrived, below]);
+  }, [arrived, stage]);
   // The map's code waits until the reader is near the map, unless the link or a trip asks for it.
   const [mapCell, mapNear] = useNear<HTMLDivElement>(tripView !== null || new URLSearchParams(window.location.search).has("map"));
   useEffect(() => {
@@ -316,6 +334,7 @@ export function App() {
         onSelect={(id) => select(id, "briefing")}
       />
       {/* Cards and map side by side where there is room; the route's detail runs under both. */}
+      {stage >= 1 && (
       <div className="explore">
       <RouteCards
         areas={data.areas}
@@ -365,8 +384,9 @@ export function App() {
         onCamera={openCamera}
       />
       </div>
+      )}
       {below && (
-        <>
+        <Suspense fallback={null}>
       {day && <StormRecap recap={day} storm={storming} now={now} />}
       <Commute drives={drives} label={onRoute.length ? area.label : origin} now={now} />
       {towns && (
@@ -410,7 +430,7 @@ export function App() {
         onOpen={openCamera}
       />
       <Footer sensors={data.stations.length > 0} />
-        </>
+        </Suspense>
       )}
     </main>
   );

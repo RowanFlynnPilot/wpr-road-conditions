@@ -458,15 +458,28 @@ Condition colors follow 511 Wisconsin's legend. Condition is always shown as tex
 
 ## First paint (added Dec 22, 2026)
 
-- `index.html` starts the request for `conditions.json` itself (`window.__roads`), before the
-  page's code has arrived; `App.load` uses that response once and fetches normally after.
-- `App` draws the headline, cards, map placeholder and route detail first; everything under them
-  (`below`) follows 60 ms later inside `startTransition`. A trip link (`#trip=`) gets it all at once.
+- `index.html` starts the request for `conditions.json` itself (`window.__roads`), in a script at
+  the top of the head: placed after the stylesheet it waited a second for it. `App.load` uses
+  that response once and fetches normally after.
+- `App` builds the page in three steps (`stage`): the banner, then the cards, map placeholder and
+  route detail, then everything under them, each later step inside `startTransition`. A trip
+  link (`#trip=`) gets it all at once.
+- The lower sections (recap, commutes, trip planner, forecast, incidents, signs, cameras, footer)
+  are separate files (`FILES` in `App.tsx`), all requested together once the data is in.
 - The "Every reported stretch" table (up to 190 rows) is built only while its drawer is open.
+- Fonts are served with the page (`@fontsource-variable/*`, imported in `main.tsx`; families are
+  "Fraunces Variable" and so on). Google's stylesheet held up the first paint. Preloading the
+  font files was tried and dropped: on a slow connection they delayed the script by 0.4 s. The
+  headline therefore draws in Georgia and swaps (layout shift about 0.05).
+- The Google Analytics script loads after the page's `load` event, when the browser is idle;
+  events queue until then.
 - On phones the map's placeholder is 720px tall, about the finished section without the replay.
-- Lighthouse, phone profile, same machine and hour: live page before 72 (largest paint 5.0 s,
-  blocking 360 ms); this build served locally 96 (1.9 s, 160 ms). The local run has no network
-  distance and no analytics, so expect less on the live page. Scores swing run to run (49 on
-  Dec 18 for nearly the same page).
+- Measuring: Lighthouse's default simulation flattered local builds (96 locally, 72 live for the
+  same code). Use `--throttling-method=devtools` and compare builds on one machine. That way,
+  Dec 22: before this work first paint 2.1 s and largest paint 3.1 to 3.3 s; after, 2.4 s and
+  3.1 to 3.2 s. No real gain locally, where there is no analytics or network distance; the
+  script (94 kB) and the report (57 kB) are what the headline waits for. Check the live page.
+- Not done: splitting `history` out of `conditions.json` (about a third of it) so the headline's
+  data arrives sooner.
 - Known and not fixed: the trip planner's leaving-hour squares are 12px wide on phones, under
   the 24px target size (accessibility 97).

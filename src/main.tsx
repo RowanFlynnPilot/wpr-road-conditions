@@ -1,5 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+// The three faces come with the page: a stylesheet on Google's server held up the first paint.
+import "@fontsource-variable/fraunces/opsz.css";
+import "@fontsource-variable/public-sans";
+import "@fontsource-variable/jetbrains-mono";
 import "./styles.css";
 import { App } from "./App";
 

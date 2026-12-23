@@ -3,6 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Ask for the report now, before the stylesheet and the code (a script placed after a stylesheet waits for it); App picks this up. -->
+    <script>
+      window.__roads = fetch("data/conditions.json?t=" + Date.now()).catch(function () {});
+    </script>
     <meta name="description" content="Live winter road conditions, crashes, closures, cameras and the snow forecast for Marathon County, central Wisconsin and ten routes out of Wausau." />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Wausau Pilot &amp; Review" />
@@ -16,19 +20,11 @@
     <meta name="theme-color" content="#16302c" />
     <link rel="icon" href="https://wausaupilotandreview.com/wp-content/uploads/2024/04/cropped-Wausau-Pilot-Transparent-192x192.png" />
     <title>Road Conditions | Wausau Pilot &amp; Review</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400&family=JetBrains+Mono:wght@400;600&family=Public+Sans:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <!-- The fonts are served with the page (src/main.tsx). The two the headline and its
+         labels need are asked for at once, so they are here before the page's code has run. -->
   </head>
   <body>
     <div id="root"></div>
-    <!-- Ask for the report now, while the page's code is still downloading; App picks this up. -->
-    <script>
-      window.__roads = fetch("data/conditions.json?t=" + Date.now()).catch(function () {});
-    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
