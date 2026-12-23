@@ -355,6 +355,14 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   ("What the forecasters are saying", `KeyMessages` in `Outlook.tsx`) follows the charted town
   and quotes the office verbatim; never reword it. All four offices had the section on the
   verifying pull.
+- On phones the forecasters' box opens on its first message, with "Show all 4 messages".
+- "What 511's road conditions mean" (a `<details>` under the map legend) gives each condition
+  in a sentence (`conditions.CONDITION_MEANING`), shortened from 511 Wisconsin's help page
+  (`511wi.gov/about/help`, which needs JavaScript to read). "Normal" there includes wet
+  pavement and icy bridge decks; "partially" means up to half the road.
+- The deploy job (fetch, build, publish) took 43 to 83 seconds across the runs of Dec 22, 2026,
+  with every optional source in. A run can fail in GitHub's own Pages step ("No artifacts named
+  github-pages"): that is theirs, and the next run publishes.
 - Ice odds: the snow odds' service also gives the chance of more than a quarter inch of ice
   (layers 4, 9, 14; `odds.ice` beside "4", "8", "12"). No ice polygon was near the region on
   the verifying pull ("Less than 10 percent" only), so the band words are assumed to match the

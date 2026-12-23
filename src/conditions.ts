@@ -281,3 +281,17 @@ export function snowAhead(area: Area): { inches: number; town: string } | null {
   const most = stops.reduce((a, b) => (b.forecast!.snow > a.forecast!.snow ? b : a));
   return { inches: most.forecast!.snow, town: most.name };
 }
+
+/**
+ * What WisDOT means by each condition, shortened from 511 Wisconsin's help page
+ * (511wi.gov/about/help, read Dec 22, 2026). Keep these faithful to that page: "Normal" really
+ * does include wet pavement and icy bridges, and half the road is where "partially" ends.
+ */
+export const CONDITION_MEANING: Record<Condition, string> = {
+  Normal: "Dry or wet pavement. Bridges can still be icy.",
+  "Partially Covered": "Ice, slush or snow on up to half the road. It can be slick, packed or rutted, and lane markings can be hard to see.",
+  "Completely Covered": "The whole road is covered and lane markings are hidden. Heavy snow, drifting or freezing rain make driving hazardous.",
+  "Travel Not Advised":
+    "Very poor visibility, with whiteouts at times. Salt and sand may not work, and plows and emergency vehicles may be pulled off the road.",
+  "No Report": "511 has had no recent report for this stretch.",
+};

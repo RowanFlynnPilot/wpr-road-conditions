@@ -15,6 +15,7 @@ import {
   eventLabel,
   isUrgent,
   whenExact,
+  CONDITION_MEANING,
 } from "../conditions";
 import { conditionOf, frames, nearest } from "../replay";
 import { shapeFor, type Camera, type Conditions, type LatLon, type Segment } from "../types";
@@ -1010,6 +1011,34 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
           </li>
         ))}
       </ul>
+      <details className="meanings">
+        <summary>What 511's road conditions mean</summary>
+        <dl>
+          {CONDITION_ORDER.filter((condition) => condition !== "No Report").map((condition) => (
+            <div key={condition}>
+              <dt>
+                <span className="swatch swatch--line" style={{ background: CONDITION_COLOR[condition] }} />
+                {condition}
+              </dt>
+              <dd>{CONDITION_MEANING[condition]}</dd>
+            </div>
+          ))}
+          <div>
+            <dt>
+              <span className="swatch swatch--line" style={{ background: CONDITION_COLOR["No Report"] }} />
+              No Report
+            </dt>
+            <dd>{CONDITION_MEANING["No Report"]}</dd>
+          </div>
+        </dl>
+        <p>
+          Shortened from{" "}
+          <a href="https://511wi.gov/about/help" target="_blank" rel="noreferrer">
+            511 Wisconsin's definitions
+          </a>
+          . WisDOT works conditions out from weather and pavement models, and says they should not be the only thing you go on.
+        </p>
+      </details>
       {past && !full && (
         <Replay
           frames={past}

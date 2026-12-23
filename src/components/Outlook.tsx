@@ -107,15 +107,23 @@ const PIPS = { slight: 1, moderate: 2, high: 3 } as const;
  */
 function KeyMessages({ said, town, now }: { said: NonNullable<Conditions["forecasters"]>; town: string; now: number }) {
   const office = said.offices[said.towns[town] ?? ""];
+  // On a phone four paragraphs push the rest of the forecast a screen down: the first, then the rest on request.
+  const [all, setAll] = useState(() => !window.matchMedia("(max-width: 699px)").matches);
   if (!office || office.items.length === 0) return null;
+  const items = all ? office.items : office.items.slice(0, 1);
   return (
     <div className="said">
       <h3>What the forecasters are saying</h3>
       <ul>
-        {office.items.map((item) => (
+        {items.map((item) => (
           <li key={item}>{item}</li>
         ))}
       </ul>
+      {!all && office.items.length > 1 && (
+        <button type="button" className="snowgrid__more" onClick={() => setAll(true)}>
+          Show all {office.items.length} messages
+        </button>
+      )}
       <p>
         Key messages from the National Weather Service in {office.name}, in its words · issued {whenPast(office.issued, now)}
       </p>
