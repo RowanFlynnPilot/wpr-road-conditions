@@ -193,13 +193,12 @@ export function RouteCards(props: Props) {
                           area.label
                         )}
                       </span>
-                      <span className="route__meta">
-                        {area.strip
-                          ? `${drive} mi · ${driveTime(drive)}`
-                          : reported > 0
-                            ? `${reported.toLocaleString("en-US")} highway miles reported`
-                            : "No report"}
-                      </span>
+                      {/* With nothing reported the line under it already says so. */}
+                      {(area.strip || reported > 0) && (
+                        <span className="route__meta">
+                          {area.strip ? `${drive} mi · ${driveTime(drive)}` : `${reported.toLocaleString("en-US")} highway miles reported`}
+                        </span>
+                      )}
                       <RouteThumb area={area} segments={segments} />
                       <Report area={area} outlook={outlook} active={active && !tripOnMap} />
                       {pavement(segments, area.id)

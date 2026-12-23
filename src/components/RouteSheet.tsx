@@ -174,8 +174,10 @@ function Stretches({ area, segments, now }: { area: Area; segments: Segment[]; n
       : (byCounty ? a.county.localeCompare(b.county) : 0) || a.roadway.localeCompare(b.roadway, "en", { numeric: true }) || a.location.localeCompare(b.location),
   );
   const troubled = rows.some((s) => s.condition !== "Normal");
+  const none = rows.length === 0; // off season: no drawer for an empty table
   // Up to 190 rows for the region: not built until the reader opens the drawer.
   const [open, setOpen] = useState(troubled && rows.length <= 12);
+  if (none) return null;
   return (
     <details className="stretches" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>

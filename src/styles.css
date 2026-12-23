@@ -2,7 +2,9 @@
 /* Until Fraunces arrives the headings are set in Georgia, which runs wider (by a quarter at the
    headline's weight and optical size). These shrink it to Fraunces's width so the lines break in
    the same places and nothing moves when the real face swaps in. Measured Dec 22, 2026. Where
-   there is no Georgia (Android) they do nothing and the plain serif is used. */
+   Android has no Georgia; its serif is Noto Serif, matched the same way by the two "Droid"
+   faces (measured against Noto Serif Bold; not yet seen on a real Android phone). Where
+   neither face is installed these do nothing and the plain serif is used. */
 @font-face {
   font-family: "Fraunces Fallback";
   src: local("Georgia Bold"), local("Georgia-Bold"), local("Georgia");
@@ -15,6 +17,20 @@
   src: local("Georgia Bold"), local("Georgia-Bold"), local("Georgia");
   font-weight: 100 900;
   size-adjust: 75.5%;
+}
+
+@font-face {
+  font-family: "Fraunces Fallback Droid";
+  src: local("Noto Serif Bold"), local("NotoSerif-Bold"), local("Noto Serif");
+  font-weight: 100 900;
+  size-adjust: 89%;
+}
+
+@font-face {
+  font-family: "Fraunces Display Fallback Droid";
+  src: local("Noto Serif Bold"), local("NotoSerif-Bold"), local("Noto Serif");
+  font-weight: 100 900;
+  size-adjust: 77%;
 }
 
 :root {
@@ -34,7 +50,7 @@
   --danger-tint: #fbeeec;
   --amber: #b26a00;
   --amber-bright: #f0b429;
-  --serif: "Fraunces Variable", "Fraunces", "Fraunces Fallback", Georgia, "Times New Roman", serif;
+  --serif: "Fraunces Variable", "Fraunces", "Fraunces Fallback", "Fraunces Fallback Droid", Georgia, "Times New Roman", serif;
   --sans: "Public Sans Variable", "Public Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --radius: 10px;
@@ -313,7 +329,7 @@ button {
 }
 
 .hero h1 {
-  font-family: "Fraunces Variable", "Fraunces", "Fraunces Display Fallback", Georgia, serif;
+  font-family: "Fraunces Variable", "Fraunces", "Fraunces Display Fallback", "Fraunces Display Fallback Droid", Georgia, serif;
   font-size: clamp(2rem, 5.4vw, 3.7rem);
   font-variation-settings: "opsz" 144;
   letter-spacing: -0.015em;

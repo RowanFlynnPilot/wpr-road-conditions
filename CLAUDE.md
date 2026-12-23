@@ -486,7 +486,12 @@ Condition colors follow 511 Wisconsin's legend. Condition is always shown as tex
   the highway shapes are 31 kB and the banner's map needs them.
 - Headings fall back to Georgia shrunk to Fraunces's width (`Fraunces Fallback` 88%, `Fraunces
   Display Fallback` 75.5% for the headline; `@font-face` with `size-adjust`), so lines break
-  the same before and after the swap. No effect on Android, which has no Georgia.
+  the same before and after the swap. Android has no Georgia: two "Droid" faces do the same
+  with Noto Serif (89% and 77%, measured against Noto Serif Bold on a desktop; whether
+  Android's Chrome resolves `local("Noto Serif")` has not been seen on a real phone).
+- Storm and off-season rehearsals were run again on Dec 22, 2026 after the three-step build:
+  both passed. Off season, a card no longer says "No report" twice and the empty "Every
+  reported stretch" drawer is gone.
 - On phones the trip planner's leaving-hour squares are two rows of twelve (24 across were 12px
   wide, under the 24px target size).
 - On phones the snow grid's rows are 24px tall for the same reason (a town's name is a button).
