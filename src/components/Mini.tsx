@@ -2,7 +2,7 @@ import { track } from "../analytics";
 import { CONDITION_COLOR, CONDITION_ORDER, REGION_ID, clock, verdict, weekday } from "../conditions";
 import { ACTIVE_SPONSOR } from "../sponsor";
 import type { Condition, Conditions } from "../types";
-import { stormAlert } from "./Briefing";
+import { countyList, homeAlert, stormWhere, type Where } from "./Briefing";
 import { Hub } from "./Hub";
 import { destination } from "./StatusStrip";
 
@@ -43,8 +43,11 @@ export function Mini({ data, now, image }: { data: Conditions | null; now: numbe
     const n = areas.filter((area) => area.worst === condition).length;
     return n > 0 ? [{ condition, n }] : [];
   });
-  const storm = stormAlert(data.alerts);
-  const ends = storm ? Date.parse(storm.ends) / 1000 : NaN;
+  // Marathon County's own alert leads; a storm warning somewhere else follows, with its counties.
+  const home = homeAlert(data.alerts);
+  const storm = stormWhere(data.alerts);
+  const away = storm && storm.event !== home?.event ? storm : null;
+  const until = (alert: Where) => (Number.isFinite(alert.ends) ? ` until ${clock(alert.ends).replace(":00", "")} ${weekday(alert.ends)}` : "");
   const stale = now / 1000 - data.generatedAt > STALE_SECONDS;
   const at = clock(data.generatedAt);
   return (
@@ -53,15 +56,21 @@ export function Mini({ data, now, image }: { data: Conditions | null; now: numbe
         <span className="mini__kicker">
           {image ? `Roads as of ${at} ${weekday(data.generatedAt)}` : `Road conditions · ${stale ? "as of " : ""}${at}`}
         </span>
-        {storm && (
+        {home && (
+          <span className={`mini__storm${home.warning ? "" : " mini__storm--advisory"}`}>
+            Marathon County: {home.event}
+            {!away && until(home)}
+          </span>
+        )}
+        {away && (
           <span className="mini__storm">
-            {storm.event}
-            {Number.isFinite(ends) && ` until ${clock(ends).replace(":00", "")} ${weekday(ends)}`}
+            {away.event}: {countyList(away.counties)}
+            {!home && until(away)}
           </span>
         )}
         <strong className={v.headline.length > 62 ? "mini__long" : undefined}>{v.headline}</strong>
         {/* With three or four conditions to count there is no room for a second sentence. */}
-        {v.detail && counts.length <= 2 && <span className="mini__detail">{v.detail}</span>}
+        {v.detail && counts.length <= 2 && !(home && away) && <span className="mini__detail">{v.detail}</span>}
         <span className="mini__counts" aria-label="Routes by worst condition">
           {counts.map(({ condition, n }) => (
             <span key={condition}>

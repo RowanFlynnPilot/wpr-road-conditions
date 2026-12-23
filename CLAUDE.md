@@ -534,3 +534,8 @@ Condition colors follow 511 Wisconsin's legend. Condition is always shown as tex
 - On phones the trip planner's leaving-hour squares are two rows of twelve (24 across were 12px
   wide, under the 24px target size).
 - On phones the snow grid's rows are 24px tall for the same reason (a town's name is a button).
+- An alert is never shown without its place (Dec 23, 2026, the publisher's note: the card said
+  "Winter Storm Warning" while Marathon County had only an advisory). `Briefing.homeAlert` is
+  Marathon County's own alert, which leads on the small card (amber unless it is a warning);
+  `stormWhere` is the storm warning with every county it covers ("Chippewa, Clark and Taylor
+  counties"), used by the small card, the briefing line and `?card`.

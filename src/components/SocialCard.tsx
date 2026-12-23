@@ -1,7 +1,7 @@
 import badgeUrl from "../assets/wpr-typewriter-badge.png";
 import { CONDITION_COLOR, CONDITION_ORDER, CONDITION_TEXT, REGION_ID, clock, snowShort, verdict, weekday } from "../conditions";
 import type { Conditions } from "../types";
-import { stormAlert } from "./Briefing";
+import { countyList, stormWhere } from "./Briefing";
 
 /**
  * A square summary to screenshot for social posts: the headline, the routes in the
@@ -16,8 +16,8 @@ export function SocialCard({ data, now }: { data: Conditions; now: number }) {
     .sort((a, b) => rank(a.worst) - rank(b.worst));
   const troubled = routes.filter((area) => area.worst !== "Normal");
   // In a storm the card leads with the warning and adds what has fallen, so one route gives way.
-  const storm = stormAlert(data.alerts);
-  const stormEnds = storm ? Date.parse(storm.ends) / 1000 : 0;
+  const storm = stormWhere(data.alerts);
+  const stormEnds = storm ? storm.ends : 0;
   const measured = [...(data.snowReports ?? [])].sort((a, b) => b.inches - a.inches).slice(0, 3);
   const shown = (troubled.length ? troubled : routes).slice(0, storm && measured.length ? 3 : 5);
   // Every town once, with its 24-hour snow, most first.
@@ -35,7 +35,7 @@ export function SocialCard({ data, now }: { data: Conditions; now: number }) {
         {storm ? (
           <p className="social__kicker social__kicker--storm">
             <span className="social__storm">
-              {storm.event}
+              {storm.event}: {countyList(storm.counties)}
               {Number.isFinite(stormEnds) && stormEnds > 0 && ` until ${clock(stormEnds)} ${weekday(stormEnds)}`}
             </span>
             Roads at {clock(data.generatedAt)} {weekday(data.generatedAt)}

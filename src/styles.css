@@ -4904,6 +4904,15 @@ button {
   font-weight: 700;
 }
 
+.mini__storm--advisory {
+  background: #f2c14e;
+  color: #16302c;
+}
+
+.mini__storm + .mini__storm {
+  margin-top: -4px;
+}
+
 .mini strong {
   font-family: var(--serif);
   font-size: 1.42rem;
