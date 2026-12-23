@@ -373,6 +373,14 @@ SNOW_ODDS_LAYERS = {
     (2, 4): 6, (2, 8): 7, (2, 12): 8,
     (3, 4): 11, (3, 8): 12, (3, 12): 13,
 }
+# The Weather Prediction Center's experimental Winter Storm Outlook: the chance, for each of the
+# next four days (each ends at 12Z, 6 a.m. Central), that snow or freezing rain reaches Winter
+# Storm Warning levels. Contours at 10, 30, 50 and 80 percent; one layer per kind and day.
+# Verified keyless Dec 22, 2026. Read and carried on the same clock as the snow odds.
+STORM_OUTLOOK_LAYERS = {
+    ("snow", 1): 1, ("snow", 2): 2, ("snow", 3): 3, ("snow", 4): 4,
+    ("ice", 1): 7, ("ice", 2): 8, ("ice", 3): 9, ("ice", 4): 10,
+}
 SNOW_ODDS_REFRESH_SECONDS = 3 * 3600
 SNOW_ODDS_KEEP_SECONDS = 12 * 3600
 # The words the service uses for its three bands (10 to 39, 40 to 69, 70 percent and up).

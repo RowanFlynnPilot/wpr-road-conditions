@@ -333,6 +333,20 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   Central. Nine small calls, made at most every three hours (`fetch.fetch_snow_odds`); in between
   the build carries the last copy, for up to twelve hours. On the verifying pull no polygon covered
   the region, so the box under the forecast chart has only been seen with rehearsal data.
+- `stormOutlook` ({fetched, through, towns}; added Dec 22, 2026): the Weather Prediction Center's
+  experimental Winter Storm Outlook, the chance each of the next four days (each ends 6 a.m.
+  Central) that snow or freezing rain reaches Winter Storm Warning levels, from
+  `experimental/rest/services/wpc_winter_storm_outlook/MapServer` (keyless; snow layers 1 to 4,
+  freezing rain 7 to 10; contours at 10, 30, 50, 80 percent; `valid_time` like "12Z Wed Dec 23
+  2026" is the day's end). Eight calls on the snow odds' clock (`fetch.fetch_storm_outlook`,
+  optional source `wso`). The box sits under the snow odds (`Storms` in `Outlook.tsx`) and says
+  "experimental"; a town inside no contour gets one line, "No warning-level storm in sight".
+  `through` is the end of the last day with a contour near the region, so it can fall short of
+  four days. Seen with real snow contours on the verifying pull; freezing rain only in tests.
+- Pavement note (`src/pavement.ts`): 511's `surface` on stretches it calls Normal, when not
+  "Dry" ("Damp" seen Dec 22, 2026; WisDOT also lists wet and wet near freezing). The route detail
+  lists miles by reading; a card shows a line only for a reading that itself names freezing, ice,
+  frost or slush. The page never infers ice. A freezing reading has not been seen in real data.
 - "Snow on the ground" map layer: NOAA's daily snow analysis (`snow/NOHRSC_Snow_Analysis`, layer 3,
   inches), one picture over the same box as the storm impact layer. Off by default. Colors and
   steps are the service's legend; under 0.4 inch draws nothing.

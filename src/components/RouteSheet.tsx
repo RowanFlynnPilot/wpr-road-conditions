@@ -1,3 +1,4 @@
+import { pavement, pavementWords } from "../pavement";
 import { useState } from "react";
 import { track } from "../analytics";
 import { shareUrl } from "../host";
@@ -241,6 +242,18 @@ function ShareButton({ area }: { area: Area }) {
 }
 
 /** Everything about the selected area, between the cards and the map. */
+/** 511's pavement reading on the stretches it still calls normal: damp, wet, wet near freezing. */
+function PavementNote({ segments, areaId }: { segments: Segment[]; areaId: string }) {
+  const items = pavement(segments, areaId);
+  if (items.length === 0) return null;
+  return (
+    <p className={items.some((item) => item.icy) ? "pavement pavement--icy" : "pavement"}>
+      <span>Pavement where the road reads normal: {items.map(pavementWords).join(" · ").toLowerCase()}</span>
+      <small>511 Wisconsin's pavement reading, from its weather and pavement models</small>
+    </p>
+  );
+}
+
 export function RouteSheet({ area, segments, events, cameras, travelTimes, now, daylight, onCamera }: Props) {
   return (
     <section className="sheet" aria-labelledby="sheet-title" aria-live="polite">
@@ -266,6 +279,7 @@ export function RouteSheet({ area, segments, events, cameras, travelTimes, now, 
       </header>
       {area.strip && <RouteStrip strip={area.strip} events={events} cameras={cameras} now={now} onCamera={onCamera} />}
       <Breakdown area={area} />
+      <PavementNote segments={segments} areaId={area.id} />
       {!area.strip && (area.id === REGION_ID ? <Counties segments={segments} /> : <Highways segments={segments} />)}
       {area.id === "county" && <DriveTimes times={travelTimes} now={now} />}
       <Towns area={area} now={now} daylight={daylight} />

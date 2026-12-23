@@ -1,3 +1,4 @@
+import { pavement } from "../pavement";
 import { CONDITION_COLOR, CONDITION_ORDER, CONDITION_TEXT, REGION_ID, snowAhead, snowShort } from "../conditions";
 import { useEffect, useState } from "react";
 import { HOME_TOWN } from "../origin";
@@ -201,6 +202,14 @@ export function RouteCards(props: Props) {
                       </span>
                       <RouteThumb area={area} segments={segments} />
                       <Report area={area} outlook={outlook} active={active && !tripOnMap} />
+                      {pavement(segments, area.id)
+                        .filter((item) => item.icy)
+                        .slice(0, 1)
+                        .map((item) => (
+                          <span key={item.surface} className="route__pavement">
+                            Pavement {item.surface} on {item.miles} mi
+                          </span>
+                        ))}
                       {area.trend && (
                         <span className={`trend trend--${area.trend}`}>
                           {area.trend === "worse" ? "Worse than an hour ago" : "Better than an hour ago"}

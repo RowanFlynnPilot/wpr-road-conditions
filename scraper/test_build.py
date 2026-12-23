@@ -626,3 +626,30 @@ def test_snow_odds_take_the_highest_band_a_town_sits_in_and_carry_forward():
     # No fetch this run: the last run's is kept, until it is half a day old.
     assert build_snow_odds(None, {"snowOdds": odds}, 5_000 + 3600) == odds
     assert build_snow_odds(None, {"snowOdds": odds}, 5_000 + 13 * 3600) is None
+
+
+def test_storm_outlook_takes_the_highest_contour_and_carries_forward():
+    from scraper.build import build_storm_outlook
+    from scraper.config import WAUSAU
+
+    def square(half):
+        lon, lat = WAUSAU.lon, WAUSAU.lat
+        return {"rings": [[[lon - half, lat - half], [lon + half, lat - half], [lon + half, lat + half], [lon - half, lat + half], [lon - half, lat - half]]]}
+
+    def contour(percent, half, valid="12Z Wed Dec 23 2026"):
+        return {"attributes": {"outlook": f"{percent}% Probability of Exceeding Warning Criteria", "valid_time": valid}, "geometry": square(half)}
+
+    nothing = {"features": [{"attributes": {"outlook": "<10% Probability of Exceeding Warning Criteria", "valid_time": "12Z Thu Dec 24 2026"}}]}
+    raw = {
+        ("snow", 1): {"features": [contour(10, 3.0), contour(30, 0.2)]},
+        ("ice", 1): {"features": [contour(10, 0.2)]},
+        ("snow", 2): nothing,
+    }
+    outlook = build_storm_outlook(raw, None, 5_000)
+    end = 1798027200  # 12Z Dec 23, 2026
+    assert outlook["fetched"] == 5_000
+    assert outlook["through"] == end + 86400
+    assert outlook["towns"]["Wausau"] == [{"start": end - 86400, "end": end, "snow": 30, "ice": 10}]
+    assert outlook["towns"]["Green Bay"] == [{"start": end - 86400, "end": end, "snow": 10}]
+    assert build_storm_outlook(None, {"stormOutlook": outlook}, 5_000 + 3600) == outlook
+    assert build_storm_outlook(None, {"stormOutlook": outlook}, 5_000 + 13 * 3600) is None

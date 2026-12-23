@@ -229,3 +229,41 @@ def build_snow_odds(raw: dict, stops, bands: tuple[str, ...]) -> dict[str, list[
         if days:
             towns[stop.name] = [days[day] for day in sorted(days)]
     return towns
+
+
+def _valid(text: str) -> int | None:
+    """'12Z Wed Dec 23 2026' as unix seconds; None for anything else."""
+    try:
+        return int(datetime.strptime(text.strip(), "%HZ %a %b %d %Y").replace(tzinfo=timezone.utc).timestamp())
+    except ValueError:
+        return None
+
+
+def build_storm_outlook(raw: dict, stops) -> dict:
+    """The Winter Storm Outlook at each town. `raw` maps (kind, day) to that layer's contours over
+    the region; a contour's `outlook` starts with its percent ("30% Probability of Exceeding
+    Warning Criteria"; "<10%" is the rest of the country and counts for nothing). A town takes
+    the highest contour it sits inside. Returns {"through": the last hour covered,
+    "towns": {town: [{start, end, snow?, ice?}]}}, days with a chance only."""
+    ends: dict[int, int] = {}
+    towns: dict[str, dict[int, dict]] = {}
+    for (kind, day), layer in sorted(raw.items()):
+        for feature in layer.get("features", []):
+            attributes = feature["attributes"]
+            end = _valid(str(attributes.get("valid_time") or ""))
+            if end is None:
+                continue
+            ends[day] = end
+            word = str(attributes.get("outlook") or "").split("%")[0].strip()
+            if not word.isdigit():
+                continue
+            rings = feature.get("geometry", {}).get("rings", [])
+            for stop in stops:
+                if not _inside(stop.lon, stop.lat, rings):
+                    continue
+                entry = towns.setdefault(stop.name, {}).setdefault(day, {"start": end - 86400, "end": end})
+                entry[kind] = max(int(word), entry.get(kind, 0))
+    return {
+        "through": max(ends.values()) if ends else None,
+        "towns": {name: [days[day] for day in sorted(days)] for name, days in towns.items()},
+    }

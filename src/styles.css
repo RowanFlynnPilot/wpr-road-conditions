@@ -4631,3 +4631,53 @@ button {
 .map-reset:hover {
   border-color: var(--teal-dark);
 }
+
+/* The four-day storm outlook: the odds box's dress, or one quiet line when nothing is in sight. */
+.storms--quiet {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--slate);
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.storms--quiet strong {
+  color: var(--ink);
+}
+
+.storms--quiet span {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+/* What 511's pavement reading adds on stretches it still calls normal. */
+.pavement {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 10px 0 0;
+  color: var(--slate);
+  font-size: 0.86rem;
+}
+
+.pavement--icy {
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.pavement small {
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 400;
+}
+
+.route__pavement {
+  color: var(--amber);
+  font-size: 0.76rem;
+  font-weight: 700;
+}

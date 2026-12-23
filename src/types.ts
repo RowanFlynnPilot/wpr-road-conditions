@@ -108,6 +108,8 @@ export interface Segment {
   location: string;
   condition: Condition;
   surface: string;
+  /** The fraction of this stretch's miles a route drives, by route id, when it is not all of it. */
+  share?: Record<string, number>;
   areas: string[];
   miles: number;
   updated: number;
@@ -191,6 +193,14 @@ export interface OddsDay {
   odds: Partial<Record<"4" | "8" | "12", OddsBand>>;
 }
 
+/** One day of the Winter Storm Outlook: the chance (10, 30, 50 or 80, "or more") that snow or ice reaches warning levels. */
+export interface StormDay {
+  start: number;
+  end: number;
+  snow?: number;
+  ice?: number;
+}
+
 export interface Conditions {
   generatedAt: number;
   /** False when 511 is reporting no winter road conditions at all. */
@@ -217,6 +227,8 @@ export interface Conditions {
   incidents?: { since: number; items: Incident[] };
   /** Weather Prediction Center odds of a heavy snow, by town; null when unavailable. */
   snowOdds?: { fetched: number; towns: Record<string, OddsDay[]> } | null;
+  /** Weather Prediction Center four-day Winter Storm Outlook (experimental), by town; `through` is the last hour it covers. */
+  stormOutlook?: { fetched: number; through: number | null; towns: Record<string, StormDay[]> } | null;
   stations: Station[];
   signs: Sign[];
   travelTimes: TravelTime[];

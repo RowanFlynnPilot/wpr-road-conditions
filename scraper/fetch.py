@@ -15,7 +15,7 @@ from pathlib import Path
 import requests
 
 from .build import build
-from .config import PUBLISHED_URL, SNOW_ODDS_LAYERS, SNOW_ODDS_REFRESH_SECONDS, STOPS, WAUSAU, WSSI_LAYERS, WSSI_LEVELS
+from .config import PUBLISHED_URL, STORM_OUTLOOK_LAYERS, SNOW_ODDS_LAYERS, SNOW_ODDS_REFRESH_SECONDS, STOPS, WAUSAU, WSSI_LAYERS, WSSI_LEVELS
 
 OUTPUT = Path(__file__).resolve().parent.parent / "public" / "data" / "conditions.json"
 WI511 = "https://511wi.gov/api"
@@ -98,6 +98,27 @@ def fetch_snow_odds(previous: dict | None) -> dict | None:
     return layers if all(value is not None and "features" in value for value in layers.values()) else None
 
 
+STORM_OUTLOOK = "https://mapservices.weather.noaa.gov/experimental/rest/services/wpc_winter_storm_outlook/MapServer"
+
+
+def fetch_storm_outlook(previous: dict | None) -> dict | None:
+    """The four-day Winter Storm Outlook contours over the route towns, one layer per kind and
+    day. Skipped (None) while the last run's copy is fresh, and when any layer fails."""
+    if previous and time.time() - int((previous.get("stormOutlook") or {}).get("fetched", 0)) < SNOW_ODDS_REFRESH_SECONDS:
+        return None
+    lats, lons = [stop.lat for stop in STOPS], [stop.lon for stop in STOPS]
+    box = f"{min(lons) - 0.1},{min(lats) - 0.1},{max(lons) + 0.1},{max(lats) + 0.1}"
+    layers = {
+        key: optional(f"storm outlook {key[0]} day {key[1]}", lambda layer=layer: get(f"{STORM_OUTLOOK}/{layer}/query", {
+            "geometry": box, "geometryType": "esriGeometryEnvelope", "inSR": 4326, "outSR": 4326,
+            "spatialRel": "esriSpatialRelIntersects", "outFields": "outlook,valid_time",
+            "maxAllowableOffset": 0.02, "geometryPrecision": 3, "f": "json",
+        }))
+        for key, layer in STORM_OUTLOOK_LAYERS.items()
+    }
+    return layers if all(value is not None and "features" in value for value in layers.values()) else None
+
+
 def fetch_extras(key: dict) -> dict:
     with ThreadPoolExecutor(max_workers=4) as pool:
         grids = dict(zip(
@@ -119,6 +140,7 @@ def fetch_extras(key: dict) -> dict:
     previous = optional("previous run", lambda: get(PUBLISHED_URL, {"t": int(time.time())}))
     return {
         "odds": fetch_snow_odds(previous),
+        "wso": fetch_storm_outlook(previous),
         "grids": {grid: data for grid, data in grids.items() if data},
         "observation": optional("Wausau observation", lambda: get(f"{NWS}/stations/KAUW/observations/latest")),
         "rwis": optional("roadside sensors", lambda: get(IEM_RWIS)),

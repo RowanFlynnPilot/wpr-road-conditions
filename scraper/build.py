@@ -503,6 +503,16 @@ def build_incidents(previous: dict | None, events: list[dict], now: int) -> dict
     return {"since": max(int(log.get("since", now)), floor), "items": sorted(seen.values(), key=lambda item: item["t"])}
 
 
+def build_storm_outlook(raw: dict | None, previous: dict | None, now: int) -> dict | None:
+    """This run's four-day storm outlook, or the last run's carried forward, like the snow odds."""
+    if raw:
+        return {"fetched": now, **weather.build_storm_outlook(raw, STOPS)}
+    kept = (previous or {}).get("stormOutlook")
+    if kept and now - int(kept.get("fetched", 0)) <= SNOW_ODDS_KEEP_SECONDS:
+        return kept
+    return None
+
+
 def build_snow_odds(raw: dict | None, previous: dict | None, now: int) -> dict | None:
     """This run's odds of a heavy snow, or the last run's carried forward: the fetch only asks
     every few hours. None once what we have is too old to show."""
@@ -659,4 +669,5 @@ def build(
         "snowReports": build_snow_reports(extras["snow"], now) if extras.get("snow") else [],
         "incidents": build_incidents(extras.get("previous"), built_events, now),
         "snowOdds": build_snow_odds(extras.get("odds"), extras.get("previous"), now),
+        "stormOutlook": build_storm_outlook(extras.get("wso"), extras.get("previous"), now),
     }

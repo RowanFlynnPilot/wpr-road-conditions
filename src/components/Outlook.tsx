@@ -1,3 +1,4 @@
+import type { Conditions } from "../types";
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import { SnowGrid } from "./SnowGrid";
 import { track } from "../analytics";
@@ -87,6 +88,7 @@ interface Props {
   reports?: SnowReport[];
   /** Odds of a heavy snow, by town. */
   odds?: Record<string, OddsDay[]>;
+  storms?: Conditions["stormOutlook"];
   impact: { day: number; level: string }[];
   /** Weather Service alerts in coverage; the chart marks the hours one covers the town. */
   alerts?: Alert[];
@@ -97,6 +99,58 @@ const HOME = "Wausau";
 
 const BAND = { slight: "10 to 39%", moderate: "40 to 69%", high: "70% or more" } as const;
 const PIPS = { slight: 1, moderate: 2, high: 3 } as const;
+
+const STORM_PIPS: Record<number, number> = { 10: 1, 30: 2, 50: 3, 80: 4 };
+
+/**
+ * The Weather Prediction Center's four-day Winter Storm Outlook for a town: the chance each day
+ * that snow or freezing rain reaches Winter Storm Warning levels. The page's only look past
+ * tomorrow, and the service calls it experimental, so the box does too.
+ */
+function Storms({ outlook, town, now }: { outlook: NonNullable<Conditions["stormOutlook"]>; town: string; now: number }) {
+  // `through` is the last hour of the last day that had a contour near the region; with none at all it is unknown.
+  if (outlook.through && outlook.through * 1000 <= now) return null;
+  const ahead = (outlook.towns[town] ?? []).filter((day) => day.end * 1000 > now && (day.snow || day.ice));
+  const credit = "Weather Prediction Center Winter Storm Outlook, experimental";
+  if (ahead.length === 0) {
+    return (
+      <p className="storms storms--quiet">
+        <strong>No warning-level storm in sight for {town}</strong>{" "}
+        {outlook.through ? `through ${when(outlook.through, now)}` : "in the four-day outlook"}: under a 10% chance of snow or ice
+        reaching Winter Storm Warning levels. <span>{credit}</span>
+      </p>
+    );
+  }
+  const chip = (label: string, percent: number | undefined) =>
+    percent ? (
+      <span className="odds__chip">
+        <b>{label}</b>
+        <span className="odds__pips" aria-hidden="true">
+          {[1, 2, 3, 4].map((pip) => (
+            <i key={pip} className={pip <= (STORM_PIPS[percent] ?? 1) ? "on" : undefined} />
+          ))}
+        </span>
+        {percent}% or more
+      </span>
+    ) : null;
+  return (
+    <div className="odds storms">
+      <h3>Chance of a warning-level storm in {town}</h3>
+      <ul>
+        {ahead.map((day) => (
+          <li key={day.start}>
+            <span className="odds__day">
+              {day.start * 1000 <= now ? "Through" : `${when(day.start, now)} to`} {when(day.end, now)}
+            </span>
+            {chip("Snow", day.snow)}
+            {chip("Freezing rain", day.ice)}
+          </li>
+        ))}
+      </ul>
+      <p>Chance that snow or ice reaches Winter Storm Warning levels in the period · {credit}</p>
+    </div>
+  );
+}
 
 /** The Weather Prediction Center's odds of 4, 8 and 12 inches for a town, a day at a time. */
 function Odds({ days, town, now }: { days: OddsDay[]; town: string; now: number }) {
@@ -466,7 +520,7 @@ function Chart({ hours, town, spans, now }: { hours: Hour[]; town: string; spans
   );
 }
 
-export function Outlook({ towns, start = HOME, onRoute, places, reports = [], odds = {}, impact, alerts = [], now }: Props) {
+export function Outlook({ towns, start = HOME, onRoute, places, reports = [], odds = {}, storms, impact, alerts = [], now }: Props) {
   const names = Object.keys(towns);
   const [picked, setPicked] = useState(start);
   const town = towns[picked] ? picked : towns[HOME] ? HOME : names[0]!;
@@ -518,6 +572,7 @@ export function Outlook({ towns, start = HOME, onRoute, places, reports = [], od
         now={now}
       />
       {odds[town] && <Odds days={odds[town]} town={town} now={now} />}
+      {storms && <Storms outlook={storms} town={town} now={now} />}
       {names.length > 1 && (
         <SnowGrid
           towns={towns}

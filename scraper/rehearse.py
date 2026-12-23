@@ -116,6 +116,15 @@ def rehearse(data: dict, mode: str, now: int) -> dict:
             ]
             for stop in STOPS
         }}
+        morning = evening + 12 * 3600
+        data["stormOutlook"] = {"fetched": now, "through": morning + 4 * 86400, "towns": {
+            stop.name: [
+                {"start": morning - 86400, "end": morning, "snow": 80 if stop.lat > 44.9 else 50},
+                {"start": morning, "end": morning + 86400, "snow": 30, **({"ice": 10} if stop.lat < 44.6 else {})},
+                {"start": morning + 2 * 86400, "end": morning + 3 * 86400, "snow": 10},
+            ]
+            for stop in STOPS
+        }}
         # Spotter reports so far: more to the west, where the snow began.
         data["snowReports"] = sorted(
             (
