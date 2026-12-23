@@ -89,7 +89,6 @@ export function Hub({ areas, segments, origin, selected = "", onSelect, plain = 
         return {
           area,
           end: stops.at(-1)!,
-          start: stops[0]!,
           lines: mine.map((segment) => ({ id: segment.id, color: CONDITION_COLOR[segment.condition], d: segment.lines.map(path).join("") })),
           axis,
           shape: mine.length ? mine.map((segment) => segment.lines.map(path).join("")).join("") : axis,
@@ -112,7 +111,7 @@ export function Hub({ areas, segments, origin, selected = "", onSelect, plain = 
       {COUNTY_PATHS.map((county) => (
         <path key={county.name} className={county.name === "Marathon" ? "hub__county hub__county--home" : "hub__county"} d={county.d} />
       ))}
-      {ordered.map(({ area, end, start, lines, shape, axis, bare }) => {
+      {ordered.map(({ area, end, lines, shape, axis, bare }) => {
         const troubled = area.worst !== "Normal" && area.worst !== "No Report";
         const label = LABELS[end.name] ?? DEFAULT_LABEL;
         return (
@@ -146,8 +145,6 @@ export function Hub({ areas, segments, origin, selected = "", onSelect, plain = 
             ) : (
               lines.map((line) => <path key={line.id} className="hub__span" d={line.d} stroke={line.color} />)
             )}
-            {/* A route that does not start in Wausau (US 10 leaves from Stevens Point) marks where it does. */}
-            {start.name !== origin && <circle className="hub__stop" cx={x(start.lon)} cy={y(start.lat)} r="2.4" />}
             <circle className="hub__stop" cx={x(end.lon)} cy={y(end.lat)} r="3.3" />
             <text
               className="hub__label"

@@ -539,3 +539,10 @@ Condition colors follow 511 Wisconsin's legend. Condition is always shown as tex
   Marathon County's own alert, which leads on the small card (amber unless it is a warning);
   `stormWhere` is the storm warning with every county it covers ("Chippewa, Clark and Taylor
   counties"), used by the small card, the briefing line and `?card`.
+- Banner map (`Hub`), Dec 23, 2026: a town's dot sits on its highway when the two are within
+  eight miles (`SNAP_MILES`; Madison's centre is six miles off the interstate). The unlabeled
+  dot where the US 10 route starts at Stevens Point was removed: it read as a stray mark.
+- The Wisconsin Rapids route has a `reach` leg for US 10 west of Junction City: WIS 34 rides
+  on US 10 there for four miles and 511 files that piece under US 10 alone. Checked against
+  the published (thinned) shape, not a keyed build: check the strip after the first run.
+

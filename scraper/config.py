@@ -134,6 +134,9 @@ ROUTES = (
         legs=(
             Leg(("I-39",), (44.68, -89.75, 44.95, -89.60), ("Marathon",)),
             Leg(("WI-34",), (44.35, -89.90, 44.75, -89.60), ("Marathon", "Portage", "Wood")),
+            # WIS 34 rides on US 10 for four miles west of Junction City; 511 reports that
+            # piece as US 10 only, which left Wisconsin Rapids cut off from the rest.
+            Leg(("US-10",), (44.58, -89.81, 44.62, -89.717), ("Portage",), reach=True),
         ),
         counties=("Marathon", "Portage", "Wood"),
         stops=(WAUSAU, Stop("Mosinee", 44.7930, -89.7032, "GRB/23,43"), Stop("Wisconsin Rapids", 44.3836, -89.8173, "GRB/20,23")),
