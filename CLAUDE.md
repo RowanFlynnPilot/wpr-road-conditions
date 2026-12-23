@@ -540,9 +540,15 @@ Condition colors follow 511 Wisconsin's legend. Condition is always shown as tex
   `stormWhere` is the storm warning with every county it covers ("Chippewa, Clark and Taylor
   counties"), used by the small card, the briefing line and `?card`.
 - Banner map (`Hub`), Dec 23, 2026: a town's dot sits on its highway when the two are within
-  eight miles (`SNAP_MILES`; Madison's centre is six miles off the interstate). The unlabeled
-  dot where the US 10 route starts at Stevens Point was removed: it read as a stray mark.
+  eight miles (`SNAP_MILES`; Madison's centre is six miles off the interstate). Stevens
+  Point, where the US 10 route starts, is a named dot (`WAYPOINTS`); unlabeled it read as a
+  stray mark. The faint dashed town-to-town lines were removed at the user's request.
 - The Wisconsin Rapids route has a `reach` leg for US 10 west of Junction City: WIS 34 rides
   on US 10 there for four miles and 511 files that piece under US 10 alone. Checked against
-  the published (thinned) shape, not a keyed build: check the strip after the first run.
+  the published (thinned) shape, then confirmed on the first live run (6.56-mile stretch, 69% taken).
+- Snow grid tooltip (`.snowtip`, Dec 23, 2026): one dark card for the whole grid, placed over the
+  square under the pointer (or a tap; a tap outside or Escape closes it). It gives the hour, the
+  town, that hour's snow, temperature, gusts of 20 mph or more, and how much of the town's total
+  has fallen by then. It never grades the rate in words ("heavy"): the legend's steps are ours,
+  not the Weather Service's. Hidden from screen readers, which have each row's sentence.
 

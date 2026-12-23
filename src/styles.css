@@ -450,10 +450,7 @@ button {
   pointer-events: stroke;
 }
 
-.hub__axis {
-  stroke: rgb(243 239 228 / 0.32);
-  stroke-width: 1;
-  stroke-dasharray: 1 3;
+.hub__waypoint {
   pointer-events: none;
 }
 
@@ -3418,6 +3415,150 @@ button {
 
 .snowgrid__cell--day {
   border-left: 1px dashed var(--rule);
+}
+
+.snowgrid {
+  position: relative;
+}
+
+.snowgrid__cell--on {
+  position: relative;
+  z-index: 1;
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
+  border-radius: 1px;
+}
+
+/* One tooltip for the whole grid, sitting on the square under the pointer. */
+.snowtip {
+  position: absolute;
+  z-index: 5;
+  width: 184px;
+  padding: 10px 12px 11px;
+  border-radius: 8px;
+  background: var(--spruce);
+  color: #f3efe4;
+  box-shadow: 0 10px 28px rgb(22 48 44 / 0.28), 0 2px 6px rgb(22 48 44 / 0.18);
+  font-size: 0.78rem;
+  line-height: 1.35;
+  pointer-events: none;
+  transform: translate(calc(-50% + var(--nudge, 0px)), calc(-100% - 10px));
+  animation: snowtip-in 0.12s ease-out;
+}
+
+.snowtip--below {
+  transform: translate(calc(-50% + var(--nudge, 0px)), 34px);
+}
+
+.snowtip::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - var(--nudge, 0px) - 6px);
+  bottom: -5px;
+  width: 12px;
+  height: 12px;
+  background: var(--spruce);
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+
+.snowtip--below::after {
+  top: -5px;
+  bottom: auto;
+}
+
+.snowtip > * {
+  display: block;
+  position: relative;
+  z-index: 1;
+}
+
+.snowtip__when {
+  color: #a5dcd1;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.snowtip strong {
+  font-family: var(--serif);
+  font-size: 1.08rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.snowtip .snowtip__rate {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 7px;
+  font-weight: 600;
+}
+
+.snowtip__rate i {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgb(243 239 228 / 0.55);
+}
+
+.snowtip__rate b {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.snowtip__rate--dry {
+  color: rgb(243 239 228 / 0.72);
+  font-weight: 400;
+}
+
+.snowtip__more {
+  margin-top: 2px;
+  color: rgb(243 239 228 / 0.72);
+  font-size: 0.72rem;
+}
+
+.snowtip__sofar {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgb(243 239 228 / 0.18);
+  color: rgb(243 239 228 / 0.82);
+  font-size: 0.74rem;
+}
+
+.snowtip__sofar b {
+  color: #fff;
+  font-weight: 600;
+}
+
+.snowtip__bar {
+  display: block;
+  height: 4px;
+  margin-bottom: 6px;
+  border-radius: 2px;
+  background: rgb(243 239 228 / 0.16);
+  overflow: hidden;
+}
+
+.snowtip__bar span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: #a5dcd1;
+}
+
+@keyframes snowtip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowtip {
+    animation: none;
+  }
 }
 
 .snowgrid__sum {

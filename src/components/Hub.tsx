@@ -35,7 +35,10 @@ const LABELS: Record<string, { dx: number; dy: number; anchor: "start" | "middle
   "Chippewa Falls": { dx: -4, dy: 15, anchor: "start" },
   Medford: { dx: 0, dy: -9, anchor: "middle" },
   Wausau: { dx: 8, dy: -27, anchor: "start" },
+  "Stevens Point": { dx: 8, dy: -4, anchor: "start" },
 };
+// Towns on the way that get a dot and a name of their own: where routes meet or begin.
+const WAYPOINTS = ["Stevens Point"];
 const DEFAULT_LABEL = { dx: 8, dy: 4, anchor: "start" as const };
 
 // The ten counties, drawn once: [lon, lat] rings from the Census outlines.
@@ -111,7 +114,7 @@ export function Hub({ areas, segments, origin, selected = "", onSelect, plain = 
       {COUNTY_PATHS.map((county) => (
         <path key={county.name} className={county.name === "Marathon" ? "hub__county hub__county--home" : "hub__county"} d={county.d} />
       ))}
-      {ordered.map(({ area, end, lines, shape, axis, bare }) => {
+      {ordered.map(({ area, end, lines, shape, bare }) => {
         const troubled = area.worst !== "Normal" && area.worst !== "No Report";
         const label = LABELS[end.name] ?? DEFAULT_LABEL;
         return (
@@ -137,8 +140,6 @@ export function Hub({ areas, segments, origin, selected = "", onSelect, plain = 
                 })}
           >
             <path className="hub__hit" d={shape} />
-            {/* Town to town, faintly: it carries the eye across a stretch 511 does not report. */}
-            <path className="hub__axis" d={axis} />
             <path className="hub__casing" d={shape} />
             {bare ? (
               <path className="hub__span" d={shape} stroke={CONDITION_COLOR["No Report"]} />
@@ -156,6 +157,18 @@ export function Hub({ areas, segments, origin, selected = "", onSelect, plain = 
             </text>
           </g>
         );
+      })}
+      {WAYPOINTS.filter((name) => name !== origin && !routes.some((route) => route.end.name === name)).map((name) => {
+        const stop = routes.flatMap((route) => route.area.strip!.stops).find((s) => s.name === name);
+        const label = LABELS[name] ?? DEFAULT_LABEL;
+        return stop ? (
+          <g key={name} className="hub__waypoint">
+            <circle className="hub__stop" cx={x(stop.lon)} cy={y(stop.lat)} r="2.8" />
+            <text className="hub__label" x={Number(x(stop.lon)) + label.dx} y={Number(y(stop.lat)) + label.dy} textAnchor={label.anchor}>
+              {name}
+            </text>
+          </g>
+        ) : null;
       })}
       {home && (
         <>
