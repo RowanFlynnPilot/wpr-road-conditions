@@ -1,4 +1,22 @@
 /* Follow the Money system (Fraunces / Public Sans / JetBrains Mono) with WPR teal as the subject accent. */
+/* Until Fraunces arrives the headings are set in Georgia, which runs wider (by a quarter at the
+   headline's weight and optical size). These shrink it to Fraunces's width so the lines break in
+   the same places and nothing moves when the real face swaps in. Measured Dec 22, 2026. Where
+   there is no Georgia (Android) they do nothing and the plain serif is used. */
+@font-face {
+  font-family: "Fraunces Fallback";
+  src: local("Georgia Bold"), local("Georgia-Bold"), local("Georgia");
+  font-weight: 100 900;
+  size-adjust: 88%;
+}
+
+@font-face {
+  font-family: "Fraunces Display Fallback";
+  src: local("Georgia Bold"), local("Georgia-Bold"), local("Georgia");
+  font-weight: 100 900;
+  size-adjust: 75.5%;
+}
+
 :root {
   --ink: #1a1a1a;
   --paper: #ffffff;
@@ -16,7 +34,7 @@
   --danger-tint: #fbeeec;
   --amber: #b26a00;
   --amber-bright: #f0b429;
-  --serif: "Fraunces Variable", "Fraunces", Georgia, "Times New Roman", serif;
+  --serif: "Fraunces Variable", "Fraunces", "Fraunces Fallback", Georgia, "Times New Roman", serif;
   --sans: "Public Sans Variable", "Public Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --radius: 10px;
@@ -295,6 +313,7 @@ button {
 }
 
 .hero h1 {
+  font-family: "Fraunces Variable", "Fraunces", "Fraunces Display Fallback", Georgia, serif;
   font-size: clamp(2rem, 5.4vw, 3.7rem);
   font-variation-settings: "opsz" 144;
   letter-spacing: -0.015em;
@@ -1639,12 +1658,45 @@ button {
   outline-offset: 1px;
 }
 
+/* On phones 24 squares across are 12px each, half a fingertip: two rows of twelve instead. */
+.leave__rows {
+  display: none;
+}
+
 .leave__axis {
   display: flex;
   justify-content: space-between;
   margin-top: 5px;
   color: var(--muted);
   font: 0.7rem var(--mono);
+}
+
+@media (max-width: 699px) {
+  .leave__strip {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 4px 2px;
+  }
+
+  .leave__cell {
+    height: 28px;
+  }
+
+  /* The 25th hour would sit alone on a third row; the "Leaving" menu still offers it. */
+  .leave__cell:nth-child(n + 25) {
+    display: none;
+  }
+
+  .leave__axis {
+    display: none;
+  }
+
+  .leave__rows {
+    display: block;
+    margin-top: 6px;
+    color: var(--muted);
+    font: 0.7rem var(--mono);
+  }
 }
 
 /* The steps fold away on phones only; wider, they are simply there. */

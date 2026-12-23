@@ -263,6 +263,11 @@ export function TripPlanner({ data, towns, origin: home, now, suggested, mapped,
                   />
                 ))}
               </div>
+              {leaving.length > 12 && (
+                <p className="leave__rows" aria-hidden="true">
+                  Top row from now · bottom row from {when(leaving[12]!.leave, now)}
+                </p>
+              )}
               <p className="leave__axis" aria-hidden="true">
                 <span>Leave now</span>
                 <span>{leaving.length > 12 && when(leaving[12]!.leave, now)}</span>

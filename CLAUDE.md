@@ -41,7 +41,7 @@ never waits on a forecast.
 - `scraper/rehearse.py` — turns the live pull into an invented storm or off-season pull for local
   checks of states the page rarely sees (no key needed); never deploy its output
 - `scraper/probe.py` — prints what 511WI really returns (road names, polyline type, a camera record); run it first once the key exists
-- `src/` — React/Vite/TypeScript, Leaflet map; `src/types.ts` mirrors the JSON
+- `src/` — React/Vite/TypeScript, MapLibre GL map (see "Basemap, forecast reading, motion"); `src/types.ts` mirrors the JSON
 - `src/components/` — Flag (WPR masthead), Hero (verdict + Wausau now), RouteCards, RouteSheet + Strip
   (selected area), RoadMap, Outlook (hourly chart), Events, Signs, Cameras (grid + lightbox), Footer
 - `src/conditions.ts` — colors, labels, formatting, and `verdict()`, which writes the headline
@@ -188,7 +188,7 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
 
 - County outlines: `src/assets/counties.ts`, from the Census Bureau's TIGERweb service, committed.
 - Town plates with 24-hour forecast snow come from each strip stop's `lat`/`lon`/`forecast`.
-  They sit on top of OpenStreetMap's own labels until there is a basemap without labels.
+  The basemap leaves those towns' own names out (`basemapStyle.restyle`).
 - Radar loop: IEM serves past frames as layers `nexrad-n0q-900913-m05m` ... `-m55m`. Six frames are
   loaded only when the reader presses play.
 - Full screen is a fixed overlay (`?map` in the address opens on it). Embedded, the button opens the
@@ -444,8 +444,8 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   applies it. Not yet pasted into a real WordPress post.
 - Analytics: confirm in GA4 (filter hostname `rowanflynnpilot.github.io`) that hits arrive before
   quoting numbers to a sponsor.
-- On touch screens one finger scrolls the page and two move the map (`dragging` off for coarse
-  pointers). Still worth a check on a real phone.
+- On touch screens one finger scrolls the page and two move the map (MapLibre's
+  `cooperativeGestures`). Still worth a check on a real phone.
 - Sponsor: fill `src/sponsor.ts` once sold.
 
 ## Design system
@@ -479,7 +479,13 @@ Condition colors follow 511 Wisconsin's legend. Condition is always shown as tex
   Dec 22: before this work first paint 2.1 s and largest paint 3.1 to 3.3 s; after, 2.4 s and
   3.1 to 3.2 s. No real gain locally, where there is no analytics or network distance; the
   script (94 kB) and the report (57 kB) are what the headline waits for. Check the live page.
-- Not done: splitting `history` out of `conditions.json` (about a third of it) so the headline's
-  data arrives sooner.
-- Known and not fixed: the trip planner's leaving-hour squares are 12px wide on phones, under
-  the 24px target size (accessibility 97).
+- Live result, Dec 22 (default Lighthouse, three runs): 72 before, 88 to 93 after; largest paint
+  5.0 s before, 3.2 s or less after. The gain was Google's font stylesheet and the analytics
+  script, which a local test never loads.
+- Not worth doing: splitting `history` out of `conditions.json`. Compressed it is 7 kB of 57;
+  the highway shapes are 31 kB and the banner's map needs them.
+- Headings fall back to Georgia shrunk to Fraunces's width (`Fraunces Fallback` 88%, `Fraunces
+  Display Fallback` 75.5% for the headline; `@font-face` with `size-adjust`), so lines break
+  the same before and after the swap. No effect on Android, which has no Georgia.
+- On phones the trip planner's leaving-hour squares are two rows of twelve (24 across were 12px
+  wide, under the 24px target size).
