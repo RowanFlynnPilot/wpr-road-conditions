@@ -3455,13 +3455,14 @@ button {
     display: none;
   }
 
+  /* A town's name is a button: 24px tall, the least a fingertip should be asked to hit. */
   .snowgrid__row {
-    grid-template-rows: 18px;
+    grid-template-rows: 24px;
   }
 
   .snowgrid__town {
     font-size: 0.74rem;
-    line-height: 18px;
+    line-height: 24px;
   }
 }
 

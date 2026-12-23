@@ -489,3 +489,4 @@ Condition colors follow 511 Wisconsin's legend. Condition is always shown as tex
   the same before and after the swap. No effect on Android, which has no Georgia.
 - On phones the trip planner's leaving-hour squares are two rows of twelve (24 across were 12px
   wide, under the 24px target size).
+- On phones the snow grid's rows are 24px tall for the same reason (a town's name is a button).
