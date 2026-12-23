@@ -174,11 +174,14 @@ function Stretches({ area, segments, now }: { area: Area; segments: Segment[]; n
       : (byCounty ? a.county.localeCompare(b.county) : 0) || a.roadway.localeCompare(b.roadway, "en", { numeric: true }) || a.location.localeCompare(b.location),
   );
   const troubled = rows.some((s) => s.condition !== "Normal");
+  // Up to 190 rows for the region: not built until the reader opens the drawer.
+  const [open, setOpen] = useState(troubled && rows.length <= 12);
   return (
-    <details className="stretches" open={troubled && rows.length <= 12}>
+    <details className="stretches" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
         Every reported stretch <span className="count">{rows.length}</span>
       </summary>
+      {open && (
       <div className="stretches__scroll">
         <table>
           <thead>
@@ -210,6 +213,7 @@ function Stretches({ area, segments, now }: { area: Area; segments: Segment[]; n
           </tbody>
         </table>
       </div>
+      )}
     </details>
   );
 }

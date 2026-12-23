@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, startTransition, useEffect, useMemo, useState } from "react";
 import { Alerts } from "./components/Alerts";
 import { Briefing, stormAlert, worstRoute } from "./components/Briefing";
 import { Cameras } from "./components/Cameras";
@@ -32,7 +32,10 @@ const VIEW = new URLSearchParams(window.location.search);
 const STALE_SECONDS = 30 * 60;
 
 async function load(): Promise<Conditions> {
-  const response = await fetch(`data/conditions.json?t=${Date.now()}`);
+  // The first request was started by index.html, before this code had even arrived.
+  const early = (window as { __roads?: Promise<Response | void> }).__roads;
+  (window as { __roads?: unknown }).__roads = undefined;
+  const response = (await early) || (await fetch(`data/conditions.json?t=${Date.now()}`));
   if (!response.ok) throw new Error(`conditions.json returned ${response.status}`);
   return response.json();
 }
@@ -108,6 +111,16 @@ export function App() {
   const [hoverId, setHoverId] = useState<string | null>(null);
   // A planned trip drawn on the map in place of the selected area, until a route is picked again.
   const [tripView, setTripView] = useState<TripView | null>(null);
+  // The headline, the cards and the map's place are drawn first; everything under them follows
+  // a moment later as a transition, which React renders in slices without blocking the page.
+  // A trip link is headed for the planner, so it gets the whole page at once.
+  const [below, setBelow] = useState(() => window.location.hash.includes("trip="));
+  const arrived = data !== null;
+  useEffect(() => {
+    if (!arrived || below) return;
+    const timer = setTimeout(() => startTransition(() => setBelow(true)), 60);
+    return () => clearTimeout(timer);
+  }, [arrived, below]);
   // The map's code waits until the reader is near the map, unless the link or a trip asks for it.
   const [mapCell, mapNear] = useNear<HTMLDivElement>(tripView !== null || new URLSearchParams(window.location.search).has("map"));
   useEffect(() => {
@@ -352,6 +365,8 @@ export function App() {
         onCamera={openCamera}
       />
       </div>
+      {below && (
+        <>
       {day && <StormRecap recap={day} storm={storming} now={now} />}
       <Commute drives={drives} label={onRoute.length ? area.label : origin} now={now} />
       {towns && (
@@ -395,6 +410,8 @@ export function App() {
         onOpen={openCamera}
       />
       <Footer sensors={data.stations.length > 0} />
+        </>
+      )}
     </main>
   );
 }

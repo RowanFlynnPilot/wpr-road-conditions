@@ -339,10 +339,12 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   `experimental/rest/services/wpc_winter_storm_outlook/MapServer` (keyless; snow layers 1 to 4,
   freezing rain 7 to 10; contours at 10, 30, 50, 80 percent; `valid_time` like "12Z Wed Dec 23
   2026" is the day's end). Eight calls on the snow odds' clock (`fetch.fetch_storm_outlook`,
-  optional source `wso`). The box sits under the snow odds (`Storms` in `Outlook.tsx`) and says
-  "experimental"; a town inside no contour gets one line, "No warning-level storm in sight".
+  optional source `wso`). It says "experimental"; a town inside no contour and with no snow
+  odds gets one line, "No warning-level storm in sight".
   `through` is the end of the last day with a contour near the region, so it can fall short of
   four days. Seen with real snow contours on the verifying pull; freezing rain only in tests.
+- The snow odds and the storm outlook share one box, "Storm odds for {town}" (`StormOdds` in
+  `Outlook.tsx`), each under its own small heading.
 - Pavement note (`src/pavement.ts`): 511's `surface` on stretches it calls Normal, when not
   "Dry" ("Damp" seen Dec 22, 2026; WisDOT also lists wet and wet near freezing). The route detail
   lists miles by reading; a card shows a line only for a reading that itself names freezing, ice,
@@ -453,3 +455,18 @@ WPR "Follow the Money" system: Fraunces display, Public Sans body, JetBrains Mon
 (seal + wordmark committed in `src/assets/`), thick-over-thin rule, footer with phone and provenance.
 Cards mark themselves with a top border, never a side stripe.
 Condition colors follow 511 Wisconsin's legend. Condition is always shown as text too, never color alone.
+
+## First paint (added Dec 22, 2026)
+
+- `index.html` starts the request for `conditions.json` itself (`window.__roads`), before the
+  page's code has arrived; `App.load` uses that response once and fetches normally after.
+- `App` draws the headline, cards, map placeholder and route detail first; everything under them
+  (`below`) follows 60 ms later inside `startTransition`. A trip link (`#trip=`) gets it all at once.
+- The "Every reported stretch" table (up to 190 rows) is built only while its drawer is open.
+- On phones the map's placeholder is 720px tall, about the finished section without the replay.
+- Lighthouse, phone profile, same machine and hour: live page before 72 (largest paint 5.0 s,
+  blocking 360 ms); this build served locally 96 (1.9 s, 160 ms). The local run has no network
+  distance and no analytics, so expect less on the live page. Scores swing run to run (49 on
+  Dec 18 for nearly the same page).
+- Known and not fixed: the trip planner's leaving-hour squares are 12px wide on phones, under
+  the 24px target size (accessibility 97).

@@ -25,6 +25,10 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Ask for the report now, while the page's code is still downloading; App picks this up. -->
+    <script>
+      window.__roads = fetch("data/conditions.json?t=" + Date.now()).catch(function () {});
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -103,88 +103,89 @@ const PIPS = { slight: 1, moderate: 2, high: 3 } as const;
 const STORM_PIPS: Record<number, number> = { 10: 1, 30: 2, 50: 3, 80: 4 };
 
 /**
- * The Weather Prediction Center's four-day Winter Storm Outlook for a town: the chance each day
- * that snow or freezing rain reaches Winter Storm Warning levels. The page's only look past
- * tomorrow, and the service calls it experimental, so the box does too.
+ * The Weather Prediction Center's two answers to "how big could this get?" for a town, in one
+ * box: the four-day Winter Storm Outlook (the chance snow or freezing rain reaches Winter Storm
+ * Warning levels; the page's only look past tomorrow, and experimental) and the odds of at
+ * least 4, 8 and 12 inches. With neither in sight, one quiet line.
  */
-function Storms({ outlook, town, now }: { outlook: NonNullable<Conditions["stormOutlook"]>; town: string; now: number }) {
-  // `through` is the last hour of the last day that had a contour near the region; with none at all it is unknown.
-  if (outlook.through && outlook.through * 1000 <= now) return null;
-  const ahead = (outlook.towns[town] ?? []).filter((day) => day.end * 1000 > now && (day.snow || day.ice));
-  const credit = "Weather Prediction Center Winter Storm Outlook, experimental";
-  if (ahead.length === 0) {
+function StormOdds({ days = [], outlook, town, now }: { days?: OddsDay[]; outlook?: Conditions["stormOutlook"]; town: string; now: number }) {
+  const heavy = days.filter((day) => day.end * 1000 > now && Object.keys(day.odds).length > 0);
+  // `through` is the end of the last day with a contour near the region; with none at all it is unknown.
+  const live = outlook && !(outlook.through && outlook.through * 1000 <= now) ? outlook : null;
+  const warned = live ? (live.towns[town] ?? []).filter((day) => day.end * 1000 > now && (day.snow || day.ice)) : [];
+  const through = live?.through ? `through ${when(live.through, now)}` : "in the four-day outlook";
+  if (heavy.length === 0 && warned.length === 0) {
+    if (!live) return null;
     return (
       <p className="storms storms--quiet">
-        <strong>No warning-level storm in sight for {town}</strong>{" "}
-        {outlook.through ? `through ${when(outlook.through, now)}` : "in the four-day outlook"}: under a 10% chance of snow or ice
-        reaching Winter Storm Warning levels. <span>{credit}</span>
+        <strong>No warning-level storm in sight for {town}</strong> {through}: under a 10% chance of snow or ice reaching Winter Storm
+        Warning levels. <span>Weather Prediction Center Winter Storm Outlook, experimental</span>
       </p>
     );
   }
-  const chip = (label: string, percent: number | undefined) =>
+  const period = (day: { start: number; end: number }) => (
+    <span className="odds__day">
+      {day.start * 1000 <= now ? "Through" : `${when(day.start, now)} to`} {when(day.end, now)}
+    </span>
+  );
+  const pips = (on: number, of: number) => (
+    <span className="odds__pips" aria-hidden="true">
+      {Array.from({ length: of }, (_, pip) => (
+        <i key={pip} className={pip < on ? "on" : undefined} />
+      ))}
+    </span>
+  );
+  const chance = (label: string, percent: number | undefined) =>
     percent ? (
       <span className="odds__chip">
         <b>{label}</b>
-        <span className="odds__pips" aria-hidden="true">
-          {[1, 2, 3, 4].map((pip) => (
-            <i key={pip} className={pip <= (STORM_PIPS[percent] ?? 1) ? "on" : undefined} />
-          ))}
-        </span>
+        {pips(STORM_PIPS[percent] ?? 1, 4)}
         {percent}% or more
       </span>
     ) : null;
   return (
-    <div className="odds storms">
-      <h3>Chance of a warning-level storm in {town}</h3>
-      <ul>
-        {ahead.map((day) => (
-          <li key={day.start}>
-            <span className="odds__day">
-              {day.start * 1000 <= now ? "Through" : `${when(day.start, now)} to`} {when(day.end, now)}
-            </span>
-            {chip("Snow", day.snow)}
-            {chip("Freezing rain", day.ice)}
-          </li>
-        ))}
-      </ul>
-      <p>Chance that snow or ice reaches Winter Storm Warning levels in the period · {credit}</p>
-    </div>
-  );
-}
-
-/** The Weather Prediction Center's odds of 4, 8 and 12 inches for a town, a day at a time. */
-function Odds({ days, town, now }: { days: OddsDay[]; town: string; now: number }) {
-  const ahead = days.filter((day) => day.end * 1000 > now && Object.keys(day.odds).length > 0);
-  if (ahead.length === 0) return null;
-  return (
     <div className="odds">
-      <h3>Odds of a heavy snow in {town}</h3>
-      <ul>
-        {ahead.map((day) => (
-          <li key={day.start}>
-            <span className="odds__day">
-              {day.start * 1000 <= now ? "Through" : `${when(day.start, now)} to`} {when(day.end, now)}
-            </span>
-            {(["4", "8", "12"] as const).flatMap((inches) => {
-              const band = day.odds[inches];
-              return band
-                ? [
-                    <span key={inches} className="odds__chip">
-                      <b className="mono">{inches}″+</b>
-                      <span className="odds__pips" aria-hidden="true">
-                        {[1, 2, 3].map((pip) => (
-                          <i key={pip} className={pip <= PIPS[band] ? "on" : undefined} />
-                        ))}
-                      </span>
-                      {BAND[band]}
-                    </span>,
-                  ]
-                : [];
-            })}
-          </li>
-        ))}
-      </ul>
-      <p>Chance of at least that much snow in the period · Weather Prediction Center</p>
+      <h3>Storm odds for {town}</h3>
+      {warned.length > 0 && (
+        <>
+          <h4>Chance of reaching Winter Storm Warning levels</h4>
+          <ul>
+            {warned.map((day) => (
+              <li key={day.start}>
+                {period(day)}
+                {chance("Snow", day.snow)}
+                {chance("Freezing rain", day.ice)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {live && warned.length === 0 && <p className="odds__quiet">No warning-level storm in sight {through}: under a 10% chance.</p>}
+      {heavy.length > 0 && (
+        <>
+          <h4>Chance of at least this much snow</h4>
+          <ul>
+            {heavy.map((day) => (
+              <li key={day.start}>
+                {period(day)}
+                {(["4", "8", "12"] as const).flatMap((inches) => {
+                  const band = day.odds[inches];
+                  return band
+                    ? [
+                        <span key={inches} className="odds__chip">
+                          <b className="mono">{inches}″+</b>
+                          {pips(PIPS[band], 3)}
+                          {BAND[band]}
+                        </span>,
+                      ]
+                    : [];
+                })}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <p>Each line is the chance within the period shown · Weather Prediction Center{live ? "; its warning-level outlook is experimental" : ""}</p>
     </div>
   );
 }
@@ -571,8 +572,7 @@ export function Outlook({ towns, start = HOME, onRoute, places, reports = [], od
         spans={alertSpans(alerts, places[town] ? countyAt(places[town].lat, places[town].lon) : null, hours)}
         now={now}
       />
-      {odds[town] && <Odds days={odds[town]} town={town} now={now} />}
-      {storms && <Storms outlook={storms} town={town} now={now} />}
+      <StormOdds days={odds[town]} outlook={storms} town={town} now={now} />
       {names.length > 1 && (
         <SnowGrid
           towns={towns}

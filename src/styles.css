@@ -4681,3 +4681,30 @@ button {
   font-size: 0.76rem;
   font-weight: 700;
 }
+
+/* The storm odds box holds two measures, each under its own small heading. */
+.odds h4 {
+  margin: 12px 0 7px;
+  color: var(--muted);
+  font: 700 0.68rem var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.odds h3 + h4 {
+  margin-top: 4px;
+}
+
+.odds__quiet {
+  margin: 4px 0 0;
+  color: var(--slate);
+  font-size: 0.84rem;
+}
+
+/* Until the map's code arrives its place is as tall as the finished section (title and layer
+   buttons, map, legend), so on a phone the route detail below does not jump when it loads. */
+@media (max-width: 699px) {
+  .map-section[aria-busy="true"] {
+    min-height: 720px;
+  }
+}
