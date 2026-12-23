@@ -213,7 +213,7 @@ def build_snow_odds(raw: dict, stops, bands: tuple[str, ...]) -> dict[str, list[
     towns: dict[str, list[dict]] = {}
     for stop in stops:
         days: dict[int, dict] = {}
-        for (day, inches), layer in sorted(raw.items()):
+        for (day, inches), layer in sorted(raw.items(), key=lambda item: (item[0][0], str(item[0][1]))):
             best = -1
             span = None
             for feature in layer.get("features", []):
@@ -267,3 +267,24 @@ def build_storm_outlook(raw: dict, stops) -> dict:
         "through": max(ends.values()) if ends else None,
         "towns": {name: [days[day] for day in sorted(days)] for name, days in towns.items()},
     }
+
+
+def key_messages(text: str, most: int) -> list[str]:
+    """The bullets under "KEY MESSAGES" in a forecast discussion, each as one line of prose.
+    The section runs to the "&&" that ends it; a discussion without one gives []."""
+    lines = text.splitlines()
+    start = next((n for n, line in enumerate(lines) if "KEY MESSAGES" in line.upper()), None)
+    if start is None:
+        return []
+    items: list[str] = []
+    for line in lines[start + 1:]:
+        stripped = line.strip()
+        if stripped.startswith("&&") or stripped.startswith("$$"):
+            break
+        if stripped[:2] in ("- ", "* ") or stripped[:1] == "\u2022":
+            items.append(stripped.lstrip("-*\u2022 ").strip())
+        elif stripped and items:
+            items[-1] = f"{items[-1]} {stripped}"
+        elif stripped and stripped.startswith("."):
+            break  # the next section's heading (".DISCUSSION...")
+    return [" ".join(item.split()) for item in items if item][:most]

@@ -330,7 +330,7 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   inches, per town and day, from `precip/wpc_prob_winter_precip/MapServer` (keyless, verified Dec
   17, 2026). The service gives three bands only (`outlook`: "Slight (10-39%)", "Moderate (40-69%)",
   "High (70-100%)"), so the page shows bands, never a low and high total. Days run 6 p.m. to 6 p.m.
-  Central. Nine small calls, made at most every three hours (`fetch.fetch_snow_odds`); in between
+  Central. Twelve small calls (three are the ice odds), made at most every three hours (`fetch.fetch_snow_odds`); in between
   the build carries the last copy, for up to twelve hours. On the verifying pull no polygon covered
   the region, so the box under the forecast chart has only been seen with rehearsal data.
 - `stormOutlook` ({fetched, through, towns}; added Dec 22, 2026): the Weather Prediction Center's
@@ -345,6 +345,20 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
   four days. Seen with real snow contours on the verifying pull; freezing rain only in tests.
 - The snow odds and the storm outlook share one box, "Storm odds for {town}" (`StormOdds` in
   `Outlook.tsx`), each under its own small heading.
+- `forecasters` ({fetched, offices, towns}; added Dec 22, 2026): the "KEY MESSAGES" bullets from
+  each Weather Service office's latest Area Forecast Discussion
+  (`api.weather.gov/products/types/AFD/locations/{office}`, then the product's `productText`),
+  for the four offices that forecast for the route towns (`config.FORECAST_OFFICES`: Green Bay,
+  La Crosse for Thorp and Medford, the Twin Cities for Chippewa Falls, Milwaukee for Portage
+  and Madison). `weather.key_messages` reads from the heading to the "&&". Read hourly, carried
+  in between, dropped once a discussion is 18 hours old (optional source `afd`). The box
+  ("What the forecasters are saying", `KeyMessages` in `Outlook.tsx`) follows the charted town
+  and quotes the office verbatim; never reword it. All four offices had the section on the
+  verifying pull.
+- Ice odds: the snow odds' service also gives the chance of more than a quarter inch of ice
+  (layers 4, 9, 14; `odds.ice` beside "4", "8", "12"). No ice polygon was near the region on
+  the verifying pull ("Less than 10 percent" only), so the band words are assumed to match the
+  snow layers' ("Slight (10-39%)") and the chip has only been seen with rehearsal data.
 - Pavement note (`src/pavement.ts`): 511's `surface` on stretches it calls Normal, when not
   "Dry" ("Damp" seen Dec 22, 2026; WisDOT also lists wet and wet near freezing). The route detail
   lists miles by reading; a card shows a line only for a reading that itself names freezing, ice,

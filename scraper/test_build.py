@@ -653,3 +653,64 @@ def test_storm_outlook_takes_the_highest_contour_and_carries_forward():
     assert outlook["towns"]["Green Bay"] == [{"start": end - 86400, "end": end, "snow": 10}]
     assert build_storm_outlook(None, {"stormOutlook": outlook}, 5_000 + 3600) == outlook
     assert build_storm_outlook(None, {"stormOutlook": outlook}, 5_000 + 13 * 3600) is None
+
+
+def test_key_messages_are_read_from_a_discussion_and_carried_forward():
+    from scraper.build import build_forecasters
+    from scraper.weather import key_messages
+
+    text = """
+000
+FXUS63 KGRB 222330
+AFDGRB
+
+Area Forecast Discussion
+National Weather Service Green Bay WI
+
+KEY MESSAGES...
+
+- Light snow will continue into Thursday with 1 to 3 inches expected
+  north and west of the Fox Valley.
+
+- Quiet weather is expected from
+  Saturday through Tuesday.
+
+&&
+
+.DISCUSSION...
+- not a key message
+"""
+    assert key_messages(text, 6) == [
+        "Light snow will continue into Thursday with 1 to 3 inches expected north and west of the Fox Valley.",
+        "Quiet weather is expected from Saturday through Tuesday.",
+    ]
+    assert key_messages(text, 1) == ["Light snow will continue into Thursday with 1 to 3 inches expected north and west of the Fox Valley."]
+    assert key_messages("No such section here.", 6) == []
+
+    now = 1798020000
+    raw = {"GRB": {"issued": "2026-12-22T23:30:00+00:00", "text": text}, "ARX": {"issued": "2026-12-22T23:30:00+00:00", "text": "nothing"}}
+    built = build_forecasters(raw, None, now)
+    assert built["fetched"] == now
+    assert list(built["offices"]) == ["GRB"]
+    assert built["offices"]["GRB"]["name"] == "Green Bay" and len(built["offices"]["GRB"]["items"]) == 2
+    assert built["towns"]["Wausau"] == "GRB" and "Thorp" not in built["towns"]
+    assert build_forecasters(None, {"forecasters": built}, now + 1800) == built
+    assert build_forecasters(None, {"forecasters": built}, now + 19 * 3600) is None
+    assert build_forecasters({"ARX": raw["ARX"]}, None, now) is None
+
+
+def test_ice_odds_sit_beside_the_snow_odds():
+    from scraper.build import build_snow_odds
+    from scraper.config import WAUSAU
+
+    lon, lat = WAUSAU.lon, WAUSAU.lat
+    box = {"rings": [[[lon - 1, lat - 1], [lon + 1, lat - 1], [lon + 1, lat + 1], [lon - 1, lat + 1], [lon - 1, lat - 1]]]}
+    times = {"start_time": "2026-12-23 00:00:00", "end_time": "2026-12-24 00:00:00"}
+    raw = {
+        (1, 4): {"features": [{"attributes": {"outlook": "Moderate (40-69%)", **times}, "geometry": box}]},
+        (1, "ice"): {"features": [
+            {"attributes": {"outlook": "Less than 10 percent", **times}, "geometry": box},
+            {"attributes": {"outlook": "Slight (10-39%)", **times}, "geometry": box},
+        ]},
+    }
+    assert build_snow_odds(raw, None, 5_000)["towns"]["Wausau"][0]["odds"] == {"4": "moderate", "ice": "slight"}

@@ -372,7 +372,15 @@ SNOW_ODDS_LAYERS = {
     (1, 4): 1, (1, 8): 2, (1, 12): 3,
     (2, 4): 6, (2, 8): 7, (2, 12): 8,
     (3, 4): 11, (3, 8): 12, (3, 12): 13,
+    # The same service's odds of more than a quarter inch of ice, a day at a time.
+    (1, "ice"): 4, (2, "ice"): 9, (3, "ice"): 14,
 }
+# The Weather Service offices that forecast for the route towns (the first part of `Stop.grid`),
+# as the page names them. Each writes "key messages" at the top of its forecast discussion.
+FORECAST_OFFICES = {"GRB": "Green Bay", "ARX": "La Crosse", "MPX": "the Twin Cities", "MKX": "Milwaukee"}
+KEY_MESSAGES_REFRESH_SECONDS = 3600
+KEY_MESSAGES_KEEP_SECONDS = 18 * 3600  # a discussion older than this is yesterday's thinking
+KEY_MESSAGES_MAX = 6
 # The Weather Prediction Center's experimental Winter Storm Outlook: the chance, for each of the
 # next four days (each ends at 12Z, 6 a.m. Central), that snow or freezing rain reaches Winter
 # Storm Warning levels. Contours at 10, 30, 50 and 80 percent; one layer per kind and day.

@@ -25,6 +25,9 @@ from .config import (
     HISTORY_SECONDS,
     SNOW_ODDS_BANDS,
     SNOW_ODDS_KEEP_SECONDS,
+    FORECAST_OFFICES,
+    KEY_MESSAGES_KEEP_SECONDS,
+    KEY_MESSAGES_MAX,
     NEARBY_CAMERA_COUNT,
     NEARBY_CAMERA_MILES,
     TREND_MIN_MILES,
@@ -503,6 +506,30 @@ def build_incidents(previous: dict | None, events: list[dict], now: int) -> dict
     return {"since": max(int(log.get("since", now)), floor), "items": sorted(seen.values(), key=lambda item: item["t"])}
 
 
+def build_forecasters(raw: dict | None, previous: dict | None, now: int) -> dict | None:
+    """What each forecast office is saying: the key messages of its latest discussion, with the
+    office each town belongs to. This run's, or the last run's carried forward; an office whose
+    discussion is old or has no key messages is left out, and with none left the answer is None."""
+    kept = (previous or {}).get("forecasters")
+    if not raw:
+        if not kept or now - int(kept.get("fetched", 0)) > KEY_MESSAGES_KEEP_SECONDS:
+            return None
+        offices = kept.get("offices", {})
+        fetched = int(kept["fetched"])
+    else:
+        offices = {}
+        for office, product in raw.items():
+            items = weather.key_messages(str(product.get("text") or ""), KEY_MESSAGES_MAX)
+            if items and office in FORECAST_OFFICES:
+                offices[office] = {"name": FORECAST_OFFICES[office], "issued": int(datetime.fromisoformat(str(product["issued"])).timestamp()), "items": items}
+        fetched = now
+    offices = {office: entry for office, entry in offices.items() if now - int(entry["issued"]) <= KEY_MESSAGES_KEEP_SECONDS}
+    if not offices:
+        return None
+    towns = {stop.name: stop.grid.split("/")[0] for stop in STOPS if stop.grid.split("/")[0] in offices}
+    return {"fetched": fetched, "offices": offices, "towns": towns}
+
+
 def build_storm_outlook(raw: dict | None, previous: dict | None, now: int) -> dict | None:
     """This run's four-day storm outlook, or the last run's carried forward, like the snow odds."""
     if raw:
@@ -670,4 +697,5 @@ def build(
         "incidents": build_incidents(extras.get("previous"), built_events, now),
         "snowOdds": build_snow_odds(extras.get("odds"), extras.get("previous"), now),
         "stormOutlook": build_storm_outlook(extras.get("wso"), extras.get("previous"), now),
+        "forecasters": build_forecasters(extras.get("afd"), extras.get("previous"), now),
     }

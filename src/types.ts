@@ -190,7 +190,7 @@ export type OddsBand = "slight" | "moderate" | "high";
 export interface OddsDay {
   start: number;
   end: number;
-  odds: Partial<Record<"4" | "8" | "12", OddsBand>>;
+  odds: Partial<Record<"4" | "8" | "12" | "ice", OddsBand>>;
 }
 
 /** One day of the Winter Storm Outlook: the chance (10, 30, 50 or 80, "or more") that snow or ice reaches warning levels. */
@@ -227,6 +227,12 @@ export interface Conditions {
   incidents?: { since: number; items: Incident[] };
   /** Weather Prediction Center odds of a heavy snow, by town; null when unavailable. */
   snowOdds?: { fetched: number; towns: Record<string, OddsDay[]> } | null;
+  /** Key messages from each Weather Service office's latest forecast discussion, and each town's office. */
+  forecasters?: {
+    fetched: number;
+    offices: Record<string, { name: string; issued: number; items: string[] }>;
+    towns: Record<string, string>;
+  } | null;
   /** Weather Prediction Center four-day Winter Storm Outlook (experimental), by town; `through` is the last hour it covers. */
   stormOutlook?: { fetched: number; through: number | null; towns: Record<string, StormDay[]> } | null;
   stations: Station[];

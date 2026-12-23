@@ -4777,3 +4777,41 @@ button {
     min-height: 720px;
   }
 }
+
+/* The forecasters' key messages: their words, set as reading text with a quiet credit. */
+.said {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--teal);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.said h3 {
+  margin: 0 0 8px;
+  font-family: var(--serif);
+  font-size: 1.06rem;
+  font-weight: 600;
+}
+
+.said ul {
+  display: grid;
+  gap: 8px;
+  max-width: 62em;
+  margin: 0;
+  padding-left: 1.1em;
+  list-style: disc;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.said li::marker {
+  color: var(--teal);
+}
+
+.said > p {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 0.74rem;
+}

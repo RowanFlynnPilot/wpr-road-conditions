@@ -116,6 +116,15 @@ def rehearse(data: dict, mode: str, now: int) -> dict:
             ]
             for stop in STOPS
         }}
+        data["forecasters"] = {"fetched": now, "towns": {stop.name: "GRB" for stop in STOPS}, "offices": {"GRB": {
+            "name": "Green Bay", "issued": now - 2 * 3600, "items": [
+                "Heavy snow continues through tonight with storm totals of 8 to 12 inches along and north of Highway 29. Travel will be very difficult to impossible at times.",
+                "Northwest winds gusting 35 to 40 mph will produce considerable blowing and drifting snow into Wednesday, especially in open areas.",
+                "Much colder air follows the storm, with wind chills of 15 to 25 below zero Thursday morning.",
+            ],
+        }}}
+        for days in data["snowOdds"]["towns"].values():
+            days[0]["odds"]["ice"] = "slight"
         morning = evening + 12 * 3600
         data["stormOutlook"] = {"fetched": now, "through": morning + 4 * 86400, "towns": {
             stop.name: [

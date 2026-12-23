@@ -2,7 +2,7 @@ import type { Conditions } from "../types";
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import { SnowGrid } from "./SnowGrid";
 import { track } from "../analytics";
-import { WX_LABEL, dayKey, hourLabel, snowAmount, weekday, when } from "../conditions";
+import { WX_LABEL, dayKey, hourLabel, snowAmount, weekday, when, whenPast } from "../conditions";
 import { alertSpans, countyAt, type AlertSpan } from "../county";
 import { useSeen } from "../motion";
 import type { Alert, Hour, OddsDay, SnowReport } from "../types";
@@ -89,6 +89,7 @@ interface Props {
   /** Odds of a heavy snow, by town. */
   odds?: Record<string, OddsDay[]>;
   storms?: Conditions["stormOutlook"];
+  forecasters?: Conditions["forecasters"];
   impact: { day: number; level: string }[];
   /** Weather Service alerts in coverage; the chart marks the hours one covers the town. */
   alerts?: Alert[];
@@ -99,6 +100,28 @@ const HOME = "Wausau";
 
 const BAND = { slight: "10 to 39%", moderate: "40 to 69%", high: "70% or more" } as const;
 const PIPS = { slight: 1, moderate: 2, high: 3 } as const;
+
+/**
+ * The key messages from the forecast office that covers the charted town: the forecasters' own
+ * summary, in their words, from the top of their latest discussion.
+ */
+function KeyMessages({ said, town, now }: { said: NonNullable<Conditions["forecasters"]>; town: string; now: number }) {
+  const office = said.offices[said.towns[town] ?? ""];
+  if (!office || office.items.length === 0) return null;
+  return (
+    <div className="said">
+      <h3>What the forecasters are saying</h3>
+      <ul>
+        {office.items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+      <p>
+        Key messages from the National Weather Service in {office.name}, in its words · issued {whenPast(office.issued, now)}
+      </p>
+    </div>
+  );
+}
 
 const STORM_PIPS: Record<number, number> = { 10: 1, 30: 2, 50: 3, 80: 4 };
 
@@ -163,17 +186,17 @@ function StormOdds({ days = [], outlook, town, now }: { days?: OddsDay[]; outloo
       {live && warned.length === 0 && <p className="odds__quiet">No warning-level storm in sight {through}: under a 10% chance.</p>}
       {heavy.length > 0 && (
         <>
-          <h4>Chance of at least this much snow</h4>
+          <h4>{heavy.some((day) => day.odds.ice) ? "Chance of at least this much snow or ice" : "Chance of at least this much snow"}</h4>
           <ul>
             {heavy.map((day) => (
               <li key={day.start}>
                 {period(day)}
-                {(["4", "8", "12"] as const).flatMap((inches) => {
+                {(["4", "8", "12", "ice"] as const).flatMap((inches) => {
                   const band = day.odds[inches];
                   return band
                     ? [
                         <span key={inches} className="odds__chip">
-                          <b className="mono">{inches}″+</b>
+                          <b className={inches === "ice" ? undefined : "mono"}>{inches === "ice" ? "¼″ of ice" : `${inches}″+`}</b>
                           {pips(PIPS[band], 3)}
                           {BAND[band]}
                         </span>,
@@ -521,7 +544,7 @@ function Chart({ hours, town, spans, now }: { hours: Hour[]; town: string; spans
   );
 }
 
-export function Outlook({ towns, start = HOME, onRoute, places, reports = [], odds = {}, storms, impact, alerts = [], now }: Props) {
+export function Outlook({ towns, start = HOME, onRoute, places, reports = [], odds = {}, storms, forecasters, impact, alerts = [], now }: Props) {
   const names = Object.keys(towns);
   const [picked, setPicked] = useState(start);
   const town = towns[picked] ? picked : towns[HOME] ? HOME : names[0]!;
@@ -572,6 +595,7 @@ export function Outlook({ towns, start = HOME, onRoute, places, reports = [], od
         spans={alertSpans(alerts, places[town] ? countyAt(places[town].lat, places[town].lon) : null, hours)}
         now={now}
       />
+      {forecasters && <KeyMessages said={forecasters} town={town} now={now} />}
       <StormOdds days={odds[town]} outlook={storms} town={town} now={now} />
       {names.length > 1 && (
         <SnowGrid

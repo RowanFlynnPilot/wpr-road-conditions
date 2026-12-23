@@ -15,7 +15,7 @@ from pathlib import Path
 import requests
 
 from .build import build
-from .config import PUBLISHED_URL, STORM_OUTLOOK_LAYERS, SNOW_ODDS_LAYERS, SNOW_ODDS_REFRESH_SECONDS, STOPS, WAUSAU, WSSI_LAYERS, WSSI_LEVELS
+from .config import FORECAST_OFFICES, KEY_MESSAGES_REFRESH_SECONDS, PUBLISHED_URL, STORM_OUTLOOK_LAYERS, SNOW_ODDS_LAYERS, SNOW_ODDS_REFRESH_SECONDS, STOPS, WAUSAU, WSSI_LAYERS, WSSI_LEVELS
 
 OUTPUT = Path(__file__).resolve().parent.parent / "public" / "data" / "conditions.json"
 WI511 = "https://511wi.gov/api"
@@ -88,7 +88,7 @@ def fetch_snow_odds(previous: dict | None) -> dict | None:
     lats, lons = [stop.lat for stop in STOPS], [stop.lon for stop in STOPS]
     box = f"{min(lons) - 0.1},{min(lats) - 0.1},{max(lons) + 0.1},{max(lats) + 0.1}"
     layers = {
-        key: optional(f"snow odds day {key[0]}, {key[1]} inches", lambda layer=layer: get(f"{SNOW_ODDS}/{layer}/query", {
+        key: optional(f"snow odds day {key[0]}, {key[1]}", lambda layer=layer: get(f"{SNOW_ODDS}/{layer}/query", {
             "geometry": box, "geometryType": "esriGeometryEnvelope", "inSR": 4326, "outSR": 4326,
             "spatialRel": "esriSpatialRelIntersects", "outFields": "outlook,start_time,end_time",
             "maxAllowableOffset": 0.02, "geometryPrecision": 3, "f": "json",
@@ -96,6 +96,20 @@ def fetch_snow_odds(previous: dict | None) -> dict | None:
         for key, layer in SNOW_ODDS_LAYERS.items()
     }
     return layers if all(value is not None and "features" in value for value in layers.values()) else None
+
+
+def fetch_discussions(previous: dict | None) -> dict | None:
+    """Each forecast office's latest Area Forecast Discussion ({office: {issued, text}}), read at
+    most hourly: the build carries the last copy in between. An office that fails is left out."""
+    if previous and time.time() - int((previous.get("forecasters") or {}).get("fetched", 0)) < KEY_MESSAGES_REFRESH_SECONDS:
+        return None
+
+    def latest(office: str) -> dict:
+        listed = get(f"{NWS}/products/types/AFD/locations/{office}")["@graph"][0]
+        return {"issued": listed["issuanceTime"], "text": get(listed["@id"])["productText"]}
+
+    found = {office: optional(f"forecast discussion {office}", lambda office=office: latest(office)) for office in FORECAST_OFFICES}
+    return {office: value for office, value in found.items() if value} or None
 
 
 STORM_OUTLOOK = "https://mapservices.weather.noaa.gov/experimental/rest/services/wpc_winter_storm_outlook/MapServer"
@@ -141,6 +155,7 @@ def fetch_extras(key: dict) -> dict:
     return {
         "odds": fetch_snow_odds(previous),
         "wso": fetch_storm_outlook(previous),
+        "afd": fetch_discussions(previous),
         "grids": {grid: data for grid, data in grids.items() if data},
         "observation": optional("Wausau observation", lambda: get(f"{NWS}/stations/KAUW/observations/latest")),
         "rwis": optional("roadside sensors", lambda: get(IEM_RWIS)),
