@@ -15,6 +15,7 @@ const SQUEEZE = Math.cos((44.5 * Math.PI) / 180); // a degree of longitude is sh
 const WIDTH = Math.round((EAST - WEST) * SQUEEZE * SCALE);
 const HEIGHT = Math.round((NORTH - SOUTH) * SCALE);
 const MILE = SCALE / 69.05;
+const SNAP_MILES = 8;
 
 const x = (lon: number) => ((lon - WEST) * SQUEEZE * SCALE).toFixed(1);
 const y = (lat: number) => ((NORTH - lat) * SCALE).toFixed(1);
@@ -69,7 +70,20 @@ export function Hub({ areas, segments, origin, selected = "", onSelect, plain = 
         const mine = worstLast
           .filter((segment) => segment.areas.includes(area.id))
           .map((segment) => ({ ...segment, lines: shapeFor(segment, area.id) }));
-        const stops = area.strip!.stops;
+        // A town's dot goes on its highway when the two are close: Madison's centre is six miles
+        // off the interstate, and a dot beside the end of its line read as a route that missed.
+        const last = area.strip!.stops.at(-1)!;
+        let near = SNAP_MILES;
+        let on: readonly number[] | null = null;
+        for (const segment of mine) {
+          for (const line of segment.lines) {
+            for (const point of line) {
+              const miles = Math.hypot((point[0]! - last.lat) * 69.05, (point[1]! - last.lon) * 69.05 * SQUEEZE);
+              if (miles < near) [near, on] = [miles, point];
+            }
+          }
+        }
+        const stops = on ? [...area.strip!.stops.slice(0, -1), { ...last, lat: on[0]!, lon: on[1]! }] : area.strip!.stops;
         // Out of season there are no stretches to draw: the route is a plain line between its towns.
         const axis = path(stops.map((stop) => [stop.lat, stop.lon]));
         return {
