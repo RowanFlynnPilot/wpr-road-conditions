@@ -29,6 +29,41 @@ click opens that article. Without it, a click opens the tool on its own page.
 <iframe title="Road conditions right now" src="https://rowanflynnpilot.github.io/wpr-road-conditions/?strip&amp;to=PASTE-ARTICLE-ADDRESS" style="width:100%;border:0;" height="120" loading="lazy"></iframe>
 
 ============================================================
+OPTION D - Small card for the home page or a sidebar
+The headline, the routes by condition and the small route map, on the tool's
+dark green. One link to the full tool, like Option C (replace
+PASTE-ARTICLE-ADDRESS the same way). No script tag. It fills whatever frame it
+is given: in a narrow column it stacks (height 480 suits a 300-wide sidebar);
+in a space 520 or wider the map sits beside the words (height 320).
+============================================================
+
+<iframe title="Road conditions right now" src="https://rowanflynnpilot.github.io/wpr-road-conditions/?mini&amp;to=PASTE-ARTICLE-ADDRESS" style="width:100%;border:0;" height="480" loading="lazy"></iframe>
+
+============================================================
+NEWSLETTER - A picture of the small card
+An email cannot run the tool, so every update (about every ten minutes) leaves
+a fresh picture at one address. It says the time it was made ("Roads as of
+5:40 a.m. Wednesday"). In the newsletter editor add an Image block, choose
+"Insert from URL", and paste:
+
+https://rowanflynnpilot.github.io/wpr-road-conditions/newsletter.png
+
+Then link the image to the article that holds the tool. Do NOT download the
+picture and upload it: an uploaded copy never changes.
+Suggested alt text: Current road conditions for central Wisconsin. Open the live map.
+
+If the editor takes HTML instead:
+
+<a href="PASTE-ARTICLE-ADDRESS"><img src="https://rowanflynnpilot.github.io/wpr-road-conditions/newsletter.png" width="600" alt="Current road conditions for central Wisconsin. Open the live map." style="display:block;width:100%;max-width:600px;height:auto;border:0;"></a>
+
+- The picture is 1200 by 680, meant to show 600 wide.
+- Mail services keep their own copy of a picture for a while (Gmail does). To
+  be sure each morning's issue shows that morning's roads, add the date to the
+  end of the address in each issue: newsletter.png?d=1223
+- A reader who opens the email hours later sees the roads as of when their
+  mail service fetched the picture, which is why it carries its time.
+
+============================================================
 NOTES
 ============================================================
 

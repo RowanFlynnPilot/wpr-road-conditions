@@ -391,6 +391,23 @@ moves the map with a transform. The iframe-only fallback (Option B) scrolls itse
 - Commutes follow the starting town: checked from Marshfield on Dec 17, 2026 (trip areas carry a
   strip, so the section needs no special case).
 
+## Small card and newsletter picture (added Dec 22, 2026)
+
+- `?mini` (`Mini.tsx`) is the banner in miniature on the page's dark green: headline, storm
+  warning, routes by worst condition and the hero map (`Hub` with `plain`: nothing to click,
+  hidden from screen readers). One link like the strip (`?to=`, `target="_top"`, event
+  `mini_click`). It fills its frame: stacked under 520px wide, map beside the words from 520.
+  Option D in `embed.txt` (480 tall in a sidebar, 320 in a wide row). Never shows the skeleton.
+- `?mini&image` is the same card as a still (no link; "Roads as of 5:40 a.m. Wednesday").
+  `scripts/newsletter-image.mjs` serves `dist` and has headless Chrome photograph it at 600 by
+  340, twice over, into `dist/newsletter.png`; the deploy run does this after the build
+  (`continue-on-error`). `public/newsletter.png` is the stand-in with no report
+  (`--generic`, committed): the build copies it, the script replaces it only on success. So the
+  newsletter's address always answers. The detail sentence gives way when three or more
+  conditions are counted. The script on GitHub's runner has not been seen until the first run.
+- An email service may keep its own copy of the picture; `embed.txt` tells the newsroom to add
+  the date to the address in each issue. Not yet placed in a real newsletter.
+
 ## Basemap, forecast reading, motion (added Dec 17, 2026)
 
 - The map is MapLibre GL alone (Leaflet was removed Dec 17, 2026): `RoadMap.tsx` makes one

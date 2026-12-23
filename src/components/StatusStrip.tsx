@@ -12,7 +12,7 @@ const SHORT: Partial<Record<Condition, string>> = {
 };
 
 /** Where a click goes: the article named in ?to= when it is on WPR's own site, else this page in full. */
-function destination(): string {
+export function destination(): string {
   try {
     const url = new URL(new URLSearchParams(window.location.search).get("to") ?? "");
     if (url.protocol === "https:" && WPR.test(url.hostname)) return url.href;

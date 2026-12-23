@@ -4860,3 +4860,181 @@ button {
 .meanings a {
   color: var(--teal-dark);
 }
+
+/* The small card (?mini): the banner in miniature, for the home page, a sidebar, and as the
+   still photographed for the newsletter. It fills its frame; the map takes what is left. */
+.mini {
+  --accent: var(--mint);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 100vh;
+  min-height: 300px;
+  padding: 16px 18px;
+  overflow: hidden;
+  background: var(--spruce);
+  color: #f3efe4;
+  text-decoration: none;
+}
+
+.mini__text {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+
+.mini__kicker {
+  color: var(--mint);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.mini__storm {
+  padding: 3px 9px;
+  border-radius: 4px;
+  background: #b3261e;
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.mini strong {
+  font-family: var(--serif);
+  font-size: 1.42rem;
+  font-weight: 600;
+  line-height: 1.14;
+  text-wrap: balance;
+}
+
+.mini strong.mini__long {
+  font-size: 1.16rem;
+}
+
+.mini__detail {
+  display: -webkit-box;
+  flex: none;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: #cdd0c7;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.mini__counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 14px;
+  color: #cdd0c7;
+  font-size: 0.8rem;
+}
+
+.mini__counts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.mini__counts i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px #f3efe4;
+}
+
+.mini__counts b {
+  color: #fff;
+  font-family: var(--mono);
+}
+
+.mini__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 3px;
+}
+
+.mini__go {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #f3efe4;
+  color: var(--spruce);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mini__go::after {
+  content: " \2192";
+}
+
+a.mini:hover .mini__go,
+a.mini:focus-visible .mini__go {
+  background: var(--mint);
+}
+
+a.mini:focus-visible {
+  outline: 3px solid var(--mint);
+  outline-offset: -3px;
+}
+
+.mini__by {
+  color: #a9b0a8;
+  font-size: 0.72rem;
+}
+
+.mini__map {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  min-height: 0;
+}
+
+.mini .hub {
+  width: auto;
+  max-width: 100%;
+  height: 100%;
+}
+
+.mini .hub__route {
+  cursor: inherit;
+}
+
+.mini--plain {
+  justify-content: center;
+}
+
+/* Wider than a sidebar: the words on the left, the map the full height on the right. */
+@media (min-width: 520px) {
+  .mini {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 18px;
+    padding: 18px 22px;
+  }
+
+  .mini__text {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .mini__map {
+    flex: none;
+  }
+
+  .mini strong {
+    font-size: 1.6rem;
+  }
+
+  .mini strong.mini__long {
+    font-size: 1.28rem;
+  }
+}

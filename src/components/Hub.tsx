@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type KeyboardEvent } from "react";
 import { COUNTIES } from "../assets/counties";
 import { CONDITION_COLOR, CONDITION_ORDER } from "../conditions";
 import type { Area, Segment } from "../types";
@@ -51,12 +51,14 @@ interface Props {
   segments: Segment[];
   /** The town the reader starts from: marked as home. */
   origin: string;
-  selected: string;
-  onSelect: (id: string) => void;
+  selected?: string;
+  onSelect?: (id: string) => void;
+  /** A picture only: nothing to click or tab to (the small card, which is one link already). */
+  plain?: boolean;
 }
 
 /** The network at a glance: every route out of Wausau on a small map, in its condition colors. */
-export function Hub({ areas, segments, origin, selected, onSelect }: Props) {
+export function Hub({ areas, segments, origin, selected = "", onSelect, plain = false }: Props) {
   const routes = useMemo(() => {
     const worstLast = [...segments].sort(
       (a, b) => CONDITION_ORDER.indexOf(b.condition) - CONDITION_ORDER.indexOf(a.condition),
@@ -88,7 +90,11 @@ export function Hub({ areas, segments, origin, selected, onSelect }: Props) {
   const ordered = [...routes].sort((a, b) => Number(a.area.id === selected) - Number(b.area.id === selected));
 
   return (
-    <svg className="hub" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label={`Map of the routes out of ${origin}, colored by road condition`}>
+    <svg
+      className="hub"
+      viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+      {...(plain ? { "aria-hidden": true } : { role: "group", "aria-label": `Map of the routes out of ${origin}, colored by road condition` })}
+    >
       {COUNTY_PATHS.map((county) => (
         <path key={county.name} className={county.name === "Marathon" ? "hub__county hub__county--home" : "hub__county"} d={county.d} />
       ))}
@@ -101,17 +107,21 @@ export function Hub({ areas, segments, origin, selected, onSelect }: Props) {
             className={["hub__route", selected === area.id && "hub__route--active", troubled && "hub__route--troubled"]
               .filter(Boolean)
               .join(" ")}
-            role="button"
-            tabIndex={0}
-            // The spoken name carries the town printed beside the line.
-            aria-label={`${area.label.includes(end.name) ? area.label : `${end.name}, ${area.label}`}: ${area.worst}`}
-            onClick={() => onSelect(area.id)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                onSelect(area.id);
-              }
-            }}
+            {...(plain
+              ? {}
+              : {
+                  role: "button",
+                  tabIndex: 0,
+                  // The spoken name carries the town printed beside the line.
+                  "aria-label": `${area.label.includes(end.name) ? area.label : `${end.name}, ${area.label}`}: ${area.worst}`,
+                  onClick: () => onSelect?.(area.id),
+                  onKeyDown: (event: KeyboardEvent<SVGGElement>) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      onSelect?.(area.id);
+                    }
+                  },
+                })}
           >
             <path className="hub__hit" d={shape} />
             {/* Town to town, faintly: it carries the eye across a stretch 511 does not report. */}

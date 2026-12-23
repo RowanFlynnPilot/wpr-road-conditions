@@ -7,6 +7,7 @@ import { RouteCards } from "./components/RouteCards";
 import { RouteSheet } from "./components/RouteSheet";
 import { SocialCard } from "./components/SocialCard";
 import { SponsorBanner } from "./components/SponsorBanner";
+import { Mini } from "./components/Mini";
 import { StatusStrip } from "./components/StatusStrip";
 import { commutes } from "./commute";
 import { recap } from "./recap";
@@ -216,6 +217,9 @@ export function App() {
   // The one-line version for the front page: add ?strip to the address. It never shows a skeleton
   // or an error, only a plain link, because it sits in someone else's layout.
   if (VIEW.has("strip")) return <StatusStrip data={published} now={now} />;
+  // The small card for the home page or a sidebar (?mini), and the still the deploy run
+  // photographs for the newsletter (?mini&image). "generic" draws it with no report.
+  if (VIEW.has("mini")) return <Mini data={VIEW.has("generic") ? null : published} now={now} image={VIEW.has("image")} />;
 
   if (error && !data) {
     return (
