@@ -428,6 +428,11 @@ button {
   stroke-linejoin: round;
 }
 
+.hub__county--far {
+  fill: rgb(255 255 255 / 0.015);
+  stroke: rgb(255 255 255 / 0.11);
+}
+
 .hub__county--home {
   fill: rgb(255 255 255 / 0.09);
   stroke: rgb(255 255 255 / 0.34);
@@ -517,6 +522,36 @@ button {
   fill: #f3efe4;
   stroke: var(--spruce);
   stroke-width: 2.5;
+}
+
+/* A slow ring off the reader's town: the map is live. */
+.hub__pulse {
+  fill: none;
+  stroke: #f3efe4;
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: hub-pulse 3.2s ease-out 1.6s infinite;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@keyframes hub-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  70%,
+  100% {
+    transform: scale(3.4);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hub__pulse {
+    animation: none;
+  }
 }
 
 .hub__label--home {
@@ -653,6 +688,31 @@ button {
 
 .map-trip--past button {
   color: var(--amber);
+}
+
+/* The town plates are counting forecast snow: teal, the forecast's color, never the roads' amber. */
+.map-trip--snow {
+  background: var(--teal-dark);
+}
+
+.map-trip--snow button {
+  color: var(--teal-dark);
+  white-space: nowrap;
+}
+
+.map-town--play b {
+  min-width: 34px;
+  text-align: center;
+  transition: background-color 0.35s, color 0.35s;
+}
+
+.replay--snow .replay__now {
+  border-color: var(--teal-dark);
+  color: var(--teal-dark);
+}
+
+.replay--snow .replay__track svg rect {
+  transition: opacity 0.2s;
 }
 
 /* --- Replay: the last day of reports, under the map --------------------------- */
@@ -1433,6 +1493,46 @@ button {
 
 .trend--worse::before {
   content: "\25B2";
+}
+
+.trend--changed {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--spruce);
+  color: #fff;
+  animation: just-changed 1.6s ease-out 2;
+}
+
+@keyframes just-changed {
+  0% {
+    box-shadow: 0 0 0 0 rgb(22 48 44 / 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 9px rgb(22 48 44 / 0);
+  }
+}
+
+.hero__fresh {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: rgb(165 220 209 / 0.16);
+  color: #a5dcd1;
+  font-weight: 600;
+  animation: fresh-in 0.4s ease-out;
+}
+
+@keyframes fresh-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trend--changed,
+  .hero__fresh {
+    animation: none;
+  }
 }
 
 .trend--better {
@@ -3429,11 +3529,32 @@ button {
   border-radius: 1px;
 }
 
+/* The crosshair: the hour's whole column and the town's name answer the pointer. */
+.snowgrid__cell--col {
+  box-shadow: inset 0 0 0 99px rgb(22 48 44 / 0.1), inset -1px 0 0 var(--paper);
+}
+
+.snowgrid__row--at .snowgrid__town,
+.snowgrid__row--at .snowgrid__sum {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.snowgrid__tick i.snowgrid__at {
+  z-index: 1;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--spruce);
+  color: #fff;
+  font-weight: 600;
+  transform: translateX(-35%);
+}
+
 /* One tooltip for the whole grid, sitting on the square under the pointer. */
 .snowtip {
-  position: absolute;
-  z-index: 5;
-  width: 184px;
+  position: fixed;
+  z-index: 60;
+  width: 196px;
   padding: 10px 12px 11px;
   border-radius: 8px;
   background: var(--spruce);
@@ -3447,7 +3568,7 @@ button {
 }
 
 .snowtip--below {
-  transform: translate(calc(-50% + var(--nudge, 0px)), 34px);
+  transform: translate(calc(-50% + var(--nudge, 0px)), 10px);
 }
 
 .snowtip::after {
@@ -3506,7 +3627,19 @@ button {
 
 .snowtip__rate b {
   margin-left: auto;
+  padding-left: 6px;
   font-weight: 600;
+  white-space: nowrap;
+}
+
+.snowtip .snowtip__rate + .snowtip__rate {
+  margin-top: 3px;
+}
+
+.snowtip__note {
+  margin-top: 6px;
+  color: rgb(243 239 228 / 0.78);
+  font-size: 0.72rem;
 }
 
 .snowtip__rate--dry {

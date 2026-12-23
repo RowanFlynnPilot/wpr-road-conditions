@@ -16,7 +16,8 @@ import {
   when,
 } from "../conditions";
 import { TRIP_MPH, departures, isWet, planTrip, tripFlags, tripFromHash, tripHash, tripTowns, turningPoint, type TripLeg } from "../trip";
-import { SNOW_STEPS, snowStep } from "./SnowGrid";
+import { SNOW_STEPS, snowStep } from "../snow";
+import { ChartTip, TipRow, useTip } from "./ChartTip";
 import type { Conditions, Hour } from "../types";
 import { WxIcon } from "./icons";
 
@@ -91,6 +92,7 @@ export function TripPlanner({ data, towns, origin: home, now, suggested, mapped,
   const [to, setTo] = useState<string | null>(linked?.to ?? null);
   const [ahead, setAhead] = useState(0); // hours from now
   const [copied, setCopied] = useState(false);
+  const leaveTip = useTip<number>();
   // On a phone the town-by-town steps wait for a tap, unless the reader came for this trip or has picked one.
   const [steps, setSteps] = useState(() => linked !== null || window.matchMedia("(min-width: 700px)").matches);
   useEffect(() => {
@@ -249,7 +251,7 @@ export function TripPlanner({ data, towns, origin: home, now, suggested, mapped,
                 </strong>{" "}
                 Weather only: roads can stay bad after the snow stops.
               </p>
-              <div className="leave__strip" role="group" aria-label="Forecast snow on this drive, by the hour you leave">
+              <div className="leave__strip" role="group" aria-label="Forecast snow on this drive, by the hour you leave" data-tips onPointerLeave={(e) => e.pointerType === "mouse" && leaveTip.hide()}>
                 {leaving.map((d) => (
                   <button
                     key={d.ahead}
@@ -257,12 +259,31 @@ export function TripPlanner({ data, towns, origin: home, now, suggested, mapped,
                     className={d.ahead === ahead ? "leave__cell leave__cell--on" : "leave__cell"}
                     aria-pressed={d.ahead === ahead}
                     style={!d.known ? undefined : d.ice ? { background: "#b26a00" } : isWet(d) ? { background: SNOW_STEPS[snowStep(d.snow)]!.color } : undefined}
-                    title={`Leave ${d.ahead === 0 ? "now" : when(d.leave, now)}: ${!d.known ? "beyond the forecast" : d.ice ? "ice possible" : isWet(d) ? `snow, up to ${d.snow < 0.1 ? "under 0.1" : d.snow.toFixed(1)}″ an hour` : "no snow forecast"}`}
+                    onPointerEnter={(event) => leaveTip.show(event.currentTarget, d.ahead)}
+                    onFocus={(event) => leaveTip.show(event.currentTarget, d.ahead)}
+                    onBlur={leaveTip.hide}
                     aria-label={`Leave ${d.ahead === 0 ? "now" : when(d.leave, now)}: ${!d.known ? "beyond the forecast" : d.ice ? "ice possible" : isWet(d) ? "snow on the drive" : "no snow forecast"}`}
                     onClick={() => (setAhead(d.ahead), changed("leaving_strip"))}
                   />
                 ))}
               </div>
+              {leaveTip.tip &&
+                leaving
+                  .filter((d) => d.ahead === leaveTip.tip!.data)
+                  .map((d) => (
+                    <ChartTip key={d.ahead} spot={leaveTip.tip!.spot} kicker="If you leave" title={d.ahead === 0 ? "Now" : when(d.leave, now)}>
+                      {!d.known ? (
+                        <TipRow label="Beyond the forecast" quiet />
+                      ) : d.ice ? (
+                        <TipRow color="#b26a00" label="Ice possible on the drive" />
+                      ) : isWet(d) ? (
+                        <TipRow color={SNOW_STEPS[snowStep(d.snow)]!.color} label="Snow on the drive, up to" value={`${d.snow < 0.1 ? "<0.1" : d.snow.toFixed(1)}″/hr`} />
+                      ) : (
+                        <TipRow label="No snow forecast on the drive" quiet />
+                      )}
+                      <span className="snowtip__note">Weather only, not road conditions</span>
+                    </ChartTip>
+                  ))}
               {leaving.length > 12 && (
                 <p className="leave__rows" aria-hidden="true">
                   Top row from now · bottom row from {when(leaving[12]!.leave, now)}

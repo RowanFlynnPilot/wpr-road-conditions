@@ -1,18 +1,11 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useState, type PointerEvent } from "react";
 import { ago, dayKey, hourLabel, snowAmount, snowShort, weekday, when } from "../conditions";
+import { ICE_COLOR, SNOW_STEPS, TRACE, snowStep } from "../snow";
 import type { Hour, SnowReport } from "../types";
+import { ChartTip, TipRow, useTip } from "./ChartTip";
 
-/** Inches an hour, lightest first. One hue, light to dark: the darker the cell, the harder it snows. */
-export const SNOW_STEPS = [
-  { upTo: 0.1, label: "Under 0.1″ an hour", color: "#cfe3de" },
-  { upTo: 0.25, label: "0.1 to 0.25″", color: "#8fc0b6" },
-  { upTo: 0.5, label: "0.25 to 0.5″", color: "#3a867c" },
-  { upTo: Infinity, label: "Over 0.5″", color: "#16302c" },
-];
-const ICE = "#b26a00";
-const TRACE = 0.01;
-
-export const snowStep = (inches: number) => SNOW_STEPS.findIndex((step) => inches < step.upTo);
+export { SNOW_STEPS, snowStep };
+const ICE = ICE_COLOR;
 
 const HOUR_OF_DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", hourCycle: "h23" });
 const short = (unix: number) => hourLabel(unix).replace(".m.", "").replace(" ", "").replace("midnight", "12a");
@@ -46,16 +39,6 @@ export function snowSentence(town: string, hours: Hour[], nowMs: number): string
   );
 }
 
-interface Tip {
-  town: string;
-  /** The hour's place in the row. */
-  i: number;
-  /** Centre of the square and its top, in pixels from the grid's corner. */
-  x: number;
-  y: number;
-  below: boolean;
-}
-
 /** A report this close to a town speaks for it. */
 const NEAR_MILES = 6;
 
@@ -87,21 +70,8 @@ export function shortList(every: string[], onRoute: string[], picked: string): s
  */
 export function SnowGrid({ towns, places, reports, onRoute, picked, onPick, now }: Props) {
   const [all, setAll] = useState(() => !window.matchMedia("(max-width: 699px)").matches);
-  const [tip, setTip] = useState<Tip | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  // A tap outside the grid, or Escape, puts the tooltip away (a finger has no "mouse leaves").
-  useEffect(() => {
-    if (!tip) return;
-    const away = (event: Event) => {
-      if (event instanceof KeyboardEvent ? event.key === "Escape" : !box.current?.contains(event.target as Node)) setTip(null);
-    };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", away);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", away);
-    };
-  }, [tip]);
+  const { tip: tipped, show, hide } = useTip<{ town: string; i: number }>();
+  const tip = tipped?.data;
   const every = Object.keys(towns).sort((a, b) => (places[b]?.lat ?? 0) - (places[a]?.lat ?? 0) || a.localeCompare(b));
   const names = all ? every : shortList(every, onRoute, picked);
   const axis = towns[picked] ?? towns[every[0] ?? ""] ?? [];
@@ -119,28 +89,19 @@ export function SnowGrid({ towns, places, reports, onRoute, picked, onPick, now 
 
   const point = (event: PointerEvent<HTMLUListElement>) => {
     const cell = (event.target as HTMLElement).closest<HTMLElement>("[data-i]");
-    const frame = box.current;
-    if (!cell || !frame) return setTip(null);
-    const at = cell.getBoundingClientRect();
-    const within = frame.getBoundingClientRect();
-    const next = {
-      town: cell.dataset.town!,
-      i: Number(cell.dataset.i),
-      x: at.left + at.width / 2 - within.left,
-      y: at.top - within.top,
-      below: at.top < 150, // no room above near the top of the window
-    };
-    setTip((was) => (was && was.town === next.town && was.i === next.i ? was : next));
+    if (!cell) return hide();
+    const next = { town: cell.dataset.town!, i: Number(cell.dataset.i) };
+    if (tip?.town !== next.town || tip.i !== next.i) show(cell, next);
   };
   const tipHours = tip ? towns[tip.town] : undefined;
   const tipSlot = tip ? axis[tip.i] : undefined;
   const tipHour = tipSlot && tipHours?.find((h) => h.t === tipSlot.t);
   const soFar = tipSlot && tipHours ? tipHours.filter((h) => h.t <= tipSlot.t).reduce((sum, h) => sum + h.snow, 0) : 0;
   const tipTotal = tipHours ? tipHours.reduce((sum, h) => sum + h.snow, 0) : 0;
-  const inches = (n: number) => (n < 0.1 ? "under 0.1″" : `${n.toFixed(1)}″`);
+  const inches = (n: number) => (n < 0.1 ? "<0.1″" : `${n.toFixed(1)}″`);
 
   return (
-    <div className="snowgrid" ref={box}>
+    <div className="snowgrid">
       <div className="snowgrid__head">
         <h3>When the snow reaches each town</h3>
         <p>
@@ -155,13 +116,18 @@ export function SnowGrid({ towns, places, reports, onRoute, picked, onPick, now 
             {(i === 0 ? !axis.slice(1, 6).some((next) => midnight(next.t)) : midnight(h.t)) && axis.length - i >= 5 && (
               <b>{dayKey(h.t) === dayKey(now / 1000) ? "Today" : weekday(h.t)}</b>
             )}
-            {ticked(h.t) && i > 0 && axis.length - i >= 2 && <i>{short(h.t)}</i>}
+            {tip?.i === i ? (
+              <i className="snowgrid__at">{short(h.t)}</i>
+            ) : (
+              // The hour under the pointer is named in the axis: its neighbors' labels step aside.
+              ticked(h.t) && i > 0 && axis.length - i >= 2 && !(tip && Math.abs(tip.i - i) < 3) && <i>{short(h.t)}</i>
+            )}
           </span>
         ))}
         <span className="snowgrid__sum">Total</span>
         {anyMeasured && <span className="snowgrid__sum snowgrid__sum--measured">Measured</span>}
       </div>
-      <ul className="snowgrid__rows" onPointerMove={point} onPointerDown={point} onPointerLeave={(e) => e.pointerType === "mouse" && setTip(null)}>
+      <ul className="snowgrid__rows" onPointerMove={point} onPointerDown={point} onPointerLeave={(e) => e.pointerType === "mouse" && hide()} data-tips>
         {names.map((name) => {
           const hours = towns[name]!;
           const byTime = new Map(hours.map((h) => [h.t, h]));
@@ -170,7 +136,7 @@ export function SnowGrid({ towns, places, reports, onRoute, picked, onPick, now 
           const fallen = measured && `${measured.inches}″ measured ${ago(measured.at, now)}`;
           const sentence = snowSentence(name, hours, now) + (fallen ? ` Already on the ground: ${fallen}.` : "");
           return (
-            <li key={name} className={name === picked ? "snowgrid__row snowgrid__row--picked" : "snowgrid__row"} style={columns}>
+            <li key={name} className={`snowgrid__row${name === picked ? " snowgrid__row--picked" : ""}${tip?.town === name ? " snowgrid__row--at" : ""}`} style={columns}>
               <button
                 type="button"
                 className={onRoute.includes(name) ? "snowgrid__town snowgrid__town--route" : "snowgrid__town"}
@@ -192,7 +158,7 @@ export function SnowGrid({ towns, places, reports, onRoute, picked, onPick, now 
                     aria-hidden="true"
                     data-town={name}
                     data-i={i}
-                    className={`snowgrid__cell${edge}${tip?.town === name && tip.i === i ? " snowgrid__cell--on" : ""}`}
+                    className={`snowgrid__cell${edge}${tip?.i === i ? (tip.town === name ? " snowgrid__cell--on" : " snowgrid__cell--col") : ""}`}
                     style={icy ? { background: ICE } : snowing ? { background: SNOW_STEPS[snowStep(h.snow)]!.color } : undefined}
                   />
                 );
@@ -211,25 +177,14 @@ export function SnowGrid({ towns, places, reports, onRoute, picked, onPick, now 
           );
         })}
       </ul>
-      {tip && tipSlot && (
-        <div
-          className={`snowtip${tip.below ? " snowtip--below" : ""}`}
-          style={{ left: tip.x, top: tip.y, "--nudge": `${Math.max(96 - tip.x, Math.min(0, (box.current?.clientWidth ?? 9999) - 96 - tip.x))}px` } as React.CSSProperties}
-          aria-hidden="true"
-        >
-          <span className="snowtip__when">{when(tipSlot.t, now)}</span>
-          <strong>{tip.town}</strong>
+      {tipped && tip && tipSlot && (
+        <ChartTip spot={tipped.spot} kicker={when(tipSlot.t, now)} title={tip.town}>
           {tipHour && tipHour.ice > 0 ? (
-            <span className="snowtip__rate">
-              <i style={{ background: ICE }} /> Ice possible
-            </span>
+            <TipRow color={ICE} label="Ice possible" />
           ) : tipHour && tipHour.snow >= TRACE ? (
-            <span className="snowtip__rate">
-              <i style={{ background: SNOW_STEPS[snowStep(tipHour.snow)]!.color }} /> Snow this hour
-              <b className="mono">{inches(tipHour.snow)}</b>
-            </span>
+            <TipRow color={SNOW_STEPS[snowStep(tipHour.snow)]!.color} label="Snow this hour" value={inches(tipHour.snow)} />
           ) : (
-            <span className="snowtip__rate snowtip__rate--dry">No snow this hour</span>
+            <TipRow label="No snow this hour" quiet />
           )}
           {tipHour && (
             <span className="snowtip__more mono">
@@ -244,7 +199,7 @@ export function SnowGrid({ towns, places, reports, onRoute, picked, onPick, now 
               <b className="mono">{soFar < 0.05 ? "0″" : inches(soFar)}</b> of {inches(tipTotal)} by then
             </span>
           )}
-        </div>
+        </ChartTip>
       )}
       {(names.length < every.length || (all && window.matchMedia("(max-width: 699px)").matches)) && (
         <button type="button" className="snowgrid__more" aria-expanded={all} onClick={() => setAll(!all)}>

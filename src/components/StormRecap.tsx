@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, type PointerEvent } from "react";
 import { track } from "../analytics";
 import { useSeen } from "../motion";
 import { CONDITION_COLOR, ago, clock, whenPast } from "../conditions";
 import type { Recap } from "../recap";
 import type { Condition } from "../types";
+import { ChartTip, TipRow, useTip } from "./ChartTip";
 
 const STACK: Condition[] = ["Travel Not Advised", "Completely Covered", "Partially Covered"];
 const HEIGHT = 64;
@@ -27,6 +28,17 @@ export function StormRecap({ recap, storm, now }: { recap: Recap; storm: boolean
   const hits = recap.crashes + recap.closures;
   // Where the worst run sits across the chart, 0 to 1; the label slides with it so it never leaves the card.
   const at = (peak.t - first) / span;
+  const { tip, show, hide } = useTip<number>();
+  const point = (event: PointerEvent<SVGSVGElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const t = first + ((event.clientX - box.left) / box.width) * span;
+    // The run whose bar is under the pointer: the last one that began before it.
+    const i = Math.max(0, runs.filter((run) => run.t <= t).length - 1);
+    const from = ((runs[i]!.t - first) / span) * box.width;
+    const to = i + 1 < runs.length ? ((runs[i + 1]!.t - first) / span) * box.width : box.width;
+    if (tip?.data !== i) show({ left: box.left + from, width: Math.max(to - from, 1), top: box.top, bottom: box.bottom }, i);
+  };
+  const shown = tip ? runs[tip.data] : undefined;
   return (
     <section className="section recap" aria-labelledby="recap-title">
       <div className="section__head">
@@ -50,7 +62,7 @@ export function StormRecap({ recap, storm, now }: { recap: Recap; storm: boolean
       {open && (
         <>
       <figure className={seen ? "recap__chart is-seen" : "recap__chart"} ref={figure}>
-        <svg viewBox={`0 0 1000 ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={`Highway miles off normal over the last ${Math.round(span / 3600)} hours. ${lead}`}>
+        <svg data-tips onPointerMove={point} onPointerDown={point} onPointerLeave={(e) => e.pointerType === "mouse" && hide()} viewBox={`0 0 1000 ${HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={`Highway miles off normal over the last ${Math.round(span / 3600)} hours. ${lead}`}>
           {runs.map((run, i) => {
             const x = ((run.t - first) / span) * 1000;
             const width = i + 1 < runs.length ? ((runs[i + 1]!.t - first) / span) * 1000 - x : 0;
@@ -62,6 +74,14 @@ export function StormRecap({ recap, storm, now }: { recap: Recap; storm: boolean
             });
           })}
         </svg>
+        {tip && shown && (
+          <ChartTip spot={tip.spot} kicker={whenPast(shown.t, now)} title={shown.bad < 0.5 ? "All normal" : `${miles(shown.bad)} mi off normal`}>
+            {STACK.filter((c) => shown.miles[c] >= 0.5).map((c) => (
+              <TipRow key={c} color={CONDITION_COLOR[c]} label={c} value={`${miles(shown.miles[c])} mi`} />
+            ))}
+            <span className="snowtip__note">{Math.round((shown.bad / total) * 100)}% of {miles(total)} reported miles</span>
+          </ChartTip>
+        )}
         <span className="recap__peak" style={{ left: `calc(14px + (100% - 28px) * ${at})`, transform: `translateX(-${at * 100}%)` }} aria-hidden="true">
           Worst
         </span>

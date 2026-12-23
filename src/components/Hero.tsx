@@ -69,6 +69,8 @@ interface Props {
   stale: boolean;
   selected: string;
   onSelect: (id: string) => void;
+  /** What the newest report changed, while that is news. */
+  fresh: { stretches: number; areas: string[] } | null;
 }
 
 const TALLY_WORD: Record<string, string> = {
@@ -121,7 +123,7 @@ function Tally({ data }: { data: Conditions }) {
   );
 }
 
-export function Hero({ data, base, origin, now, stale, selected, onSelect }: Props) {
+export function Hero({ data, base, origin, now, stale, selected, onSelect, fresh }: Props) {
   // From Wausau, the report as published. From another town, that town's own trips.
   // The snow line is about the reader's own town when its forecast was fetched.
   const local = origin !== HOME_TOWN ? base.outlooks?.[origin] : undefined;
@@ -142,7 +144,13 @@ export function Hero({ data, base, origin, now, stale, selected, onSelect }: Pro
         <p className="hero__stamp">
           <span className={stale ? "pulse pulse--stale" : "pulse"} aria-hidden="true" />
           Updated <span className="mono">{ago(data.generatedAt, now)}</span>
-          <span className="hero__src"> · 511 Wisconsin and the National Weather Service</span>
+          {fresh ? (
+            <span className="hero__fresh" role="status">
+              New report just in{fresh.stretches > 0 ? ` · ${fresh.stretches} ${fresh.stretches === 1 ? "stretch" : "stretches"} changed` : " · no change on the roads"}
+            </span>
+          ) : (
+            <span className="hero__src"> · 511 Wisconsin and the National Weather Service</span>
+          )}
         </p>
         {stale && (
           <p className="hero__stale" role="alert">

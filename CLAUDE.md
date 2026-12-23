@@ -552,3 +552,36 @@ Condition colors follow 511 Wisconsin's legend. Condition is always shown as tex
   has fallen by then. It never grades the rate in words ("heavy"): the legend's steps are ours,
   not the Weather Service's. Hidden from screen readers, which have each row's sentence.
 
+## Motion and tooltips (added Dec 23, 2026)
+
+- Snow forecast player (`SnowPlay.tsx`, under the replay): a strip of the next 36 hours (bar
+  height: share of the 23 towns with snow that hour; color: the hardest-hit town's rate). Play
+  or drag sets `snowAt` in `RoadMap`, and each town's plate then counts the snow forecast to have
+  fallen by that hour, colored by that hour's rate. The plates are changed in place (an effect
+  declared after the one that makes the markers), not rebuilt. A teal banner on the map says
+  "Snow forecast by ...": teal is the forecast, amber the roads' past. Starting one of the two
+  players stops the other. Hidden when no town expects snow. Weather only; the roads stay as
+  reported. On phones the player sits under the map, so the plates change out of sight above it.
+- `src/snow.ts` holds the snowfall color steps (`SNOW_STEPS`, `snowStep`, `TRACE`, `ICE_COLOR`).
+- One tooltip for every chart (`ChartTip.tsx`: `useTip`, `ChartTip`, `TipRow`; styles `.snowtip`):
+  a dark card in a portal with `position: fixed`, so a scrolling or clipping parent cannot cut it.
+  It closes on Escape, on a scroll, and on a tap outside an element marked `data-tips`. Used by
+  the snow grid, the forecast chart (pointer, tap and arrow keys; its old readout line is now
+  for screen readers only), the recap chart, the replay strip, the snow player and the trip
+  planner's leaving-hour squares. Figures are numbers only: never a word like "heavy".
+- Snow grid crosshair: the hour under the pointer shades its whole column and is named in the
+  axis; the town's name and total go bold. There is no "now" line: the first column is now.
+- Banner map: on first show the routes grow outward from the reader's town (an SVG clip circle
+  with a SMIL `animate`, 1.5 s) and a slow ring pulses on the town. Neither runs for `plain`
+  (the small card and the newsletter picture) or under reduced motion.
+- New report while the page is open: `App.whatChanged` compares it with the one before. For two
+  minutes the banner says "New report just in · 3 stretches changed" and a card whose worst
+  condition changed carries "Just changed". From another starting town the trip cards do not
+  get the chip (their ids are not the published ones). The page also refetches when the reader
+  returns to the tab after a minute or more away.
+- `src/assets/farCounties.ts`: outlines of the eight counties the long routes cross outside the
+  ten (Brown, Chippewa, Columbia, Dane, Marquette, Outagamie, Waushara, Winnebago), from the
+  same TIGERweb layer. Only the banner map draws them, faintly, clipped to its frame.
+- New analytics events: `snow_play`, `snow_scrub`.
+- Storm and off-season rehearsals were run again after these changes: both passed.
+- The first script grew from about 94 kB to 99 kB compressed.

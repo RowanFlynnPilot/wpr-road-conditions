@@ -1,4 +1,4 @@
-import { Suspense, lazy, startTransition, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { Alerts } from "./components/Alerts";
 import { Briefing, stormAlert, worstRoute } from "./components/Briefing";
 import { Flag } from "./components/Flag";
@@ -43,6 +43,25 @@ const TripPlanner = lazy(() => FILES.TripPlanner().then((module) => ({ default: 
 const RoadMap = lazy(() => import("./components/RoadMap").then((module) => ({ default: module.RoadMap })));
 
 const REFRESH_MS = 5 * 60 * 1000;
+const FRESH_MS = 2 * 60 * 1000;
+const NONE: string[] = [];
+
+/** What a report changed from the one before it. */
+export interface Fresh {
+  /** Stretches whose condition is different. */
+  stretches: number;
+  /** Areas (the county, the routes) whose worst condition is different. */
+  areas: string[];
+}
+
+function whatChanged(was: Conditions, next: Conditions): Fresh {
+  const before = new Map(was.segments.map((segment) => [segment.id, segment.condition]));
+  const worst = new Map(was.areas.map((area) => [area.id, area.worst]));
+  return {
+    stretches: next.segments.filter((segment) => before.has(segment.id) && before.get(segment.id) !== segment.condition).length,
+    areas: next.areas.filter((area) => worst.has(area.id) && worst.get(area.id) !== area.worst).map((area) => area.id),
+  };
+}
 const VIEW = new URLSearchParams(window.location.search);
 const STALE_SECONDS = 30 * 60;
 
@@ -164,10 +183,24 @@ export function App() {
 
   useEffect(initAnalytics, []);
 
+  // What the newest report changed, for two minutes after it arrives while the page is open.
+  const [fresh, setFresh] = useState<Fresh | null>(null);
+  const latest = useRef<Conditions | null>(null);
   useEffect(() => {
+    if (!fresh) return;
+    const timer = setTimeout(() => setFresh(null), FRESH_MS);
+    return () => clearTimeout(timer);
+  }, [fresh]);
+
+  useEffect(() => {
+    let loaded = 0;
     const refresh = () =>
       load()
         .then((next) => {
+          loaded = Date.now();
+          const was = latest.current;
+          if (was && next.generatedAt !== was.generatedAt) setFresh(whatChanged(was, next));
+          latest.current = next;
           setData(next);
           setError(null);
           setNow(Date.now());
@@ -175,6 +208,9 @@ export function App() {
         .catch((e: Error) => setError(e.message));
     refresh();
     const timer = setInterval(refresh, REFRESH_MS);
+    // A reader coming back to the tab gets the newest report at once, not up to five minutes on.
+    const onShow = () => document.visibilityState === "visible" && Date.now() - loaded > 60 * 1000 && refresh();
+    document.addEventListener("visibilitychange", onShow);
     const clock = setInterval(() => setNow(Date.now()), 60 * 1000);
     const onHash = () => {
       setWanted(areaFromHash() || remembered());
@@ -187,6 +223,7 @@ export function App() {
       clearInterval(timer);
       clearInterval(clock);
       window.removeEventListener("hashchange", onHash);
+      document.removeEventListener("visibilitychange", onShow);
     };
   }, []);
 
@@ -303,7 +340,7 @@ export function App() {
   return (
     <main className="app">
       <Flag now={now} />
-      <Hero data={data} base={published} origin={origin} now={now} stale={stale} selected={areaId} onSelect={pick} />
+      <Hero data={data} base={published} origin={origin} now={now} stale={stale} selected={areaId} onSelect={pick} fresh={fresh} />
       <nav className="jump" aria-label="On this page">
         {[
           ["Routes", ".routes-section"],
@@ -347,6 +384,7 @@ export function App() {
         towns={originTowns(raw)}
         onOrigin={changeOrigin}
         tripOnMap={tripView !== null}
+        changed={fresh?.areas ?? NONE}
         selected={areaId}
         onSelect={select}
         onHover={setHoverId}

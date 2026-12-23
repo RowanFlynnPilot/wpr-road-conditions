@@ -14,12 +14,15 @@ import {
   ago,
   eventLabel,
   isUrgent,
+  when,
   whenExact,
   CONDITION_MEANING,
 } from "../conditions";
 import { conditionOf, frames, nearest } from "../replay";
 import { shapeFor, type Camera, type Conditions, type LatLon, type Segment } from "../types";
 import { Replay } from "./Replay";
+import { SnowPlay } from "./SnowPlay";
+import { SNOW_STEPS, TRACE, snowStep } from "../snow";
 
 /**
  * The map, drawn by MapLibre on OpenFreeMap's vector tiles (no key, no request limit). The
@@ -168,6 +171,8 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
   );
   const [replayAt, setReplayAt] = useState<number | null>(null);
   const replay = past && replayAt !== null ? nearest(past, replayAt) : null;
+  // The forecast hour the town plates are counting snow up to (null: their usual 24-hour totals).
+  const [snowAt, setSnowAt] = useState<number | null>(null);
   // Only the lit geometry: a refresh that changes nothing must not move the map.
   const areaPoints = useMemo(
     () => data.segments.filter((s) => (tripIds ? tripIds.has(s.id) : s.areas.includes(areaId))).flatMap((s) => (tripIds ? s.lines : shapeFor(s, areaId)).flat()),
@@ -793,6 +798,33 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
     return () => made.forEach((marker) => marker.remove());
   }, [map, pins]);
 
+  // While the snow forecast plays, each town's plate counts the snow forecast to have fallen by
+  // that hour, in the color of how hard it is falling. Done in place: rebuilding every pin twice
+  // a second would flicker. Declared after the effect above, so it runs on fresh plates too.
+  useEffect(() => {
+    const plates = cell.current?.querySelectorAll<HTMLElement>(".map-town[data-town]") ?? [];
+    for (const plate of plates) {
+      const hours = data.outlooks?.[plate.dataset.town!];
+      if (snowAt === null || !hours) {
+        if (plate.dataset.was !== undefined) {
+          plate.innerHTML = plate.dataset.was;
+          delete plate.dataset.was;
+          plate.classList.remove("map-town--play");
+        }
+        continue;
+      }
+      plate.dataset.was ??= plate.innerHTML;
+      const hour = hours.find((h) => h.t === snowAt);
+      const fallen = hours.filter((h) => h.t <= snowAt).reduce((sum, h) => sum + h.snow, 0);
+      const step = hour && hour.snow >= TRACE ? snowStep(hour.snow) : -1;
+      const chip = plate.querySelector("b") ?? plate.appendChild(document.createElement("b"));
+      chip.textContent = fallen < 0.05 ? "0″" : `${fallen.toFixed(1)}″`;
+      chip.style.background = step < 0 ? "rgb(22 48 44 / 0.08)" : SNOW_STEPS[step]!.color;
+      chip.style.color = step < 0 ? "var(--slate)" : step < 2 ? "var(--ink)" : "#fff";
+      plate.classList.add("map-town--play");
+    }
+  }, [snowAt, pins, map, data.outlooks]);
+
   // --- Popup and hover tip: one of each, filled by React ---------------------------
   const bubbles = useRef<{ popup: maplibregl.Popup; tip: maplibregl.Popup } | null>(null);
   useEffect(() => {
@@ -892,6 +924,14 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
             <span>Roads as of {whenExact(replay.t, now)}</span>
             <button type="button" onClick={() => setReplayAt(null)}>
               Back to now
+            </button>
+          </p>
+        )}
+        {snowAt !== null && !replay && (
+          <p className="map-trip map-trip--past map-trip--snow">
+            <span>Snow forecast by {when(snowAt, now)}</span>
+            <button type="button" onClick={() => setSnowAt(null)}>
+              Back to totals
             </button>
           </p>
         )}
@@ -1044,9 +1084,23 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
           frames={past}
           label={trip ? trip.label : (data.areas.find((a) => a.id === areaId)?.label ?? "")}
           at={replay ? replay.t : null}
-          onAt={setReplayAt}
+          onAt={(t) => {
+            setSnowAt(null);
+            setReplayAt(t);
+          }}
           now={now}
           shares={Boolean(trip)}
+        />
+      )}
+      {!full && data.outlooks && (
+        <SnowPlay
+          towns={data.outlooks}
+          at={snowAt}
+          onAt={(t) => {
+            setReplayAt(null);
+            setSnowAt(t);
+          }}
+          now={now}
         />
       )}
     </section>

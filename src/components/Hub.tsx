@@ -1,5 +1,6 @@
-import { useMemo, type KeyboardEvent } from "react";
+import { useId, useMemo, useState, type KeyboardEvent } from "react";
 import { COUNTIES } from "../assets/counties";
+import { FAR_COUNTIES } from "../assets/farCounties";
 import { CONDITION_COLOR, CONDITION_ORDER } from "../conditions";
 import type { Area, Segment } from "../types";
 import { shapeFor } from "../types";
@@ -42,13 +43,17 @@ const WAYPOINTS = ["Stevens Point"];
 const DEFAULT_LABEL = { dx: 8, dy: 4, anchor: "start" as const };
 
 // The ten counties, drawn once: [lon, lat] rings from the Census outlines.
-const COUNTY_PATHS = COUNTIES.features.map((feature) => {
-  const polygons = feature.geometry.type === "Polygon" ? [feature.geometry.coordinates] : feature.geometry.coordinates;
-  return {
-    name: feature.properties.name,
-    d: polygons.flatMap((rings) => rings.map((ring) => `${path(ring.map(([lon, lat]) => [lat!, lon!]))}Z`)).join(""),
-  };
-});
+const outlines = (counties: typeof COUNTIES) =>
+  counties.features.map((feature) => {
+    const polygons = feature.geometry.type === "Polygon" ? [feature.geometry.coordinates] : feature.geometry.coordinates;
+    return {
+      name: feature.properties.name,
+      d: polygons.flatMap((rings) => rings.map((ring) => `${path(ring.map(([lon, lat]) => [lat!, lon!]))}Z`)).join(""),
+    };
+  });
+const COUNTY_PATHS = outlines(COUNTIES);
+// The counties the long routes cross beyond the ten: fainter, as ground under those routes.
+const FAR_PATHS = outlines(FAR_COUNTIES);
 
 interface Props {
   areas: Area[];
@@ -99,9 +104,17 @@ export function Hub({ areas, segments, origin, selected = "", onSelect, plain = 
         };
       });
   }, [areas, segments]);
+  // The routes grow outward from the reader's town once, when the map first appears. Not in a
+  // picture (`plain`), and not for a reader who has asked for less motion.
+  const clip = useId();
+  const [moving] = useState(() => !plain && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   if (routes.length === 0) return null;
   const home = routes.flatMap((route) => route.area.strip!.stops).find((stop) => stop.name === origin);
   const homeLabel = LABELS[origin] ?? DEFAULT_LABEL;
+  // As far as the growing circle must go: from the reader's town to the map's farthest corner.
+  const reach = home
+    ? Math.max(...[0, WIDTH].flatMap((cx) => [0, HEIGHT].map((cy) => Math.hypot(cx - Number(x(home.lon)), cy - Number(y(home.lat))))))
+    : 0;
   // The picked route is drawn last, so it sits on top where routes share a highway.
   const ordered = [...routes].sort((a, b) => Number(a.area.id === selected) - Number(b.area.id === selected));
 
@@ -111,9 +124,26 @@ export function Hub({ areas, segments, origin, selected = "", onSelect, plain = 
       viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
       {...(plain ? { "aria-hidden": true } : { role: "group", "aria-label": `Map of the routes out of ${origin}, colored by road condition` })}
     >
+      {/* Kept inside the frame: these counties run past the map's edges, and the map lets labels overflow. */}
+      <clipPath id={`${clip}f`}>
+        <rect width={WIDTH} height={HEIGHT} />
+      </clipPath>
+      <g clipPath={`url(#${clip}f)`}>
+        {FAR_PATHS.map((county) => (
+          <path key={county.name} className="hub__county hub__county--far" d={county.d} />
+        ))}
+      </g>
       {COUNTY_PATHS.map((county) => (
         <path key={county.name} className={county.name === "Marathon" ? "hub__county hub__county--home" : "hub__county"} d={county.d} />
       ))}
+      {moving && home && (
+        <clipPath id={clip}>
+          <circle cx={x(home.lon)} cy={y(home.lat)} r={reach}>
+            <animate attributeName="r" from="0" to={reach} dur="1.5s" calcMode="spline" keyTimes="0;1" keySplines="0.3 0 0.4 1" fill="freeze" />
+          </circle>
+        </clipPath>
+      )}
+      <g clipPath={moving && home ? `url(#${clip})` : undefined}>
       {ordered.map(({ area, end, lines, shape, bare }) => {
         const troubled = area.worst !== "Normal" && area.worst !== "No Report";
         const label = LABELS[end.name] ?? DEFAULT_LABEL;
@@ -158,6 +188,7 @@ export function Hub({ areas, segments, origin, selected = "", onSelect, plain = 
           </g>
         );
       })}
+      </g>
       {WAYPOINTS.filter((name) => name !== origin && !routes.some((route) => route.end.name === name)).map((name) => {
         const stop = routes.flatMap((route) => route.area.strip!.stops).find((s) => s.name === name);
         const label = LABELS[name] ?? DEFAULT_LABEL;
@@ -172,6 +203,7 @@ export function Hub({ areas, segments, origin, selected = "", onSelect, plain = 
       })}
       {home && (
         <>
+          {moving && <circle className="hub__pulse" cx={x(home.lon)} cy={y(home.lat)} r="5" />}
           <circle className="hub__home" cx={x(home.lon)} cy={y(home.lat)} r="5" />
           <text
             className="hub__label hub__label--home"

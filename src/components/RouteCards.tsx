@@ -16,6 +16,8 @@ interface Props {
   onOrigin: (name: string) => void;
   /** A planned trip is what the map is lighting, not the picked card. */
   tripOnMap: boolean;
+  /** Areas whose condition changed in a report that arrived in the last two minutes. */
+  changed: string[];
   selected: string;
   onSelect: (id: string) => void;
   /** The card under the pointer or keyboard focus, so the map can preview it. */
@@ -112,7 +114,7 @@ const GROUPS: { id: Area["group"]; title: string }[] = [
 ];
 
 export function RouteCards(props: Props) {
-  const { areas, segments, origin, towns, onOrigin, tripOnMap, selected, onSelect, onHover, onShowMap, onShowDetail, outlook } = props;
+  const { areas, segments, origin, towns, onOrigin, tripOnMap, changed, selected, onSelect, onHover, onShowMap, onShowDetail, outlook } = props;
   // From another town the list can run to a dozen trips: show the nearest few, and the rest on request.
   // The picked trip always shows, so a link to a far one opens the list.
   const [more, setMore] = useState(false);
@@ -209,6 +211,7 @@ export function RouteCards(props: Props) {
                             Pavement {item.surface} on {item.miles} mi
                           </span>
                         ))}
+                      {changed.includes(area.id) && <span className="trend trend--changed">Just changed</span>}
                       {area.trend && (
                         <span className={`trend trend--${area.trend}`}>
                           {area.trend === "worse" ? "Worse than an hour ago" : "Better than an hour ago"}

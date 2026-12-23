@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type PointerEvent } from "react";
 import { track } from "../analytics";
 import { CONDITION_COLOR, clock, whenExact as when } from "../conditions";
 import { RANKED, frameWords, nearest, type Frame } from "../replay";
 import type { Condition } from "../types";
+import { ChartTip, TipRow, useTip } from "./ChartTip";
 
 interface Props {
   frames: Frame[];
@@ -50,6 +51,12 @@ export function Replay({ frames, label, at, onAt, now, shares = false }: Props) 
     onAt(frames[0]!.t);
     setPlaying(true);
   };
+  const { tip, show, hide } = useTip<Frame>();
+  const point = (event: PointerEvent<HTMLDivElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const frame = nearest(frames, first + ((event.clientX - box.left) / box.width) * span);
+    if (tip?.data !== frame) show({ left: box.left + ((frame.t - first) / span) * box.width - 3, width: 6, top: box.top, bottom: box.bottom }, frame);
+  };
   const said = (frame: Frame) => `${when(frame.t, now)}: ${frameWords(frame, shares)}`;
 
   return (
@@ -75,7 +82,7 @@ export function Replay({ frames, label, at, onAt, now, shares = false }: Props) 
           </button>
         )}
       </div>
-      <div className="replay__track">
+      <div className="replay__track" data-tips onPointerMove={point} onPointerDown={point} onPointerLeave={(e) => e.pointerType === "mouse" && hide()}>
         <svg viewBox={`0 0 1000 ${HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
           {frames.map((frame, i) => {
             const x = ((frame.t - first) / span) * 1000;
@@ -112,6 +119,18 @@ export function Replay({ frames, label, at, onAt, now, shares = false }: Props) 
           }}
         />
       </div>
+      {tip && (
+        <ChartTip spot={tip.spot} kicker={when(tip.data.t, now)} title={frameWords(tip.data, shares) === "all normal" ? "All normal" : shares ? "On this drive" : label}>
+          {shares ? (
+            frameWords(tip.data, true) !== "all normal" && <span className="snowtip__note">{frameWords(tip.data, true)}</span>
+          ) : (
+            STACK.filter((c) => c !== "Normal" && tip.data.miles[c] > 0.05).map((c) => (
+              <TipRow key={c} color={CONDITION_COLOR[c]} label={c} value={`${Math.round(tip.data.miles[c])} mi`} />
+            ))
+          )}
+          <span className="snowtip__note">Drag to show this report on the map</span>
+        </ChartTip>
+      )}
       <p className="replay__axis" aria-hidden="true">
         <span>{clock(first)}</span>
         <span>{said(shown)}</span>

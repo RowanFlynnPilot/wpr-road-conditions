@@ -22,7 +22,7 @@ export const townHtml = (town: Town, mine: boolean) => {
   const snowy = town.snow !== null && town.snow >= 0.1;
   const depth = !snowy ? "" : town.snow! >= 6 ? " map-town--heavy" : town.snow! >= 2 ? " map-town--some" : "";
   return (
-    `<span class="map-town${mine ? " map-town--mine" : ""}${depth}">${escape(town.name)}` +
+    `<span class="map-town${mine ? " map-town--mine" : ""}${depth}" data-town="${escape(town.name)}">${escape(town.name)}` +
     (snowy ? `<b>${snowShort(town.snow!)}</b>` : "") +
     "</span>"
   );

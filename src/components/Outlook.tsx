@@ -1,5 +1,7 @@
 import type { Conditions } from "../types";
-import { useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { SNOW_STEPS, snowStep } from "../snow";
+import { ChartTip, TipRow, useTip } from "./ChartTip";
 import { SnowGrid } from "./SnowGrid";
 import { track } from "../analytics";
 import { WX_LABEL, dayKey, hourLabel, snowAmount, weekday, when, whenPast } from "../conditions";
@@ -299,6 +301,18 @@ function Chart({ hours, town, spans, now }: { hours: Hour[]; town: string; spans
     setAt((current) => Math.min(hours.length - 1, Math.max(0, (current ?? (step > 0 ? -1 : hours.length)) + step)));
   };
   const read = at === null ? null : hours[at]!;
+  // The tooltip sits over the hour's column; it follows the pointer, a tap and the arrow keys.
+  const svg = useRef<SVGSVGElement>(null);
+  const { tip, show, hide } = useTip<number>();
+  useEffect(() => {
+    const box = svg.current?.getBoundingClientRect();
+    if (at === null || !box) return hide();
+    show({ left: box.left + PAD_X + at * CELL, width: CELL, top: box.top + 4, bottom: box.bottom }, at);
+  }, [at, show, hide]);
+  // The tooltip closes itself on a scroll or a tap elsewhere: let go of the hour with it.
+  useEffect(() => {
+    if (tip === null) setAt(null);
+  }, [tip]);
   const [plot, seen] = useSeen<HTMLDivElement>();
   const temps = hours.map((h) => h.temp);
   const hi = Math.max(...temps);
@@ -360,6 +374,8 @@ function Chart({ hours, town, spans, now }: { hours: Hour[]; town: string; spans
           ))}
         </div>
         <svg
+          ref={svg}
+          data-tips
           width={width}
           height={HEIGHT}
           viewBox={`0 0 ${width} ${HEIGHT}`}
@@ -497,7 +513,7 @@ function Chart({ hours, town, spans, now }: { hours: Hour[]; town: string; spans
         </svg>
       </div>
       {read && (
-        <p className="chart__key chart__read" aria-live="polite">
+        <p className="sr-only" aria-live="polite">
           <strong>{when(read.t, now)}</strong>
           <span>{WX_LABEL[read.wx]}</span>
           <span>
@@ -529,7 +545,21 @@ function Chart({ hours, town, spans, now }: { hours: Hour[]; town: string; spans
           ))}
         </p>
       )}
-      <p className="chart__key" hidden={read !== null}>
+      {read && tip && (
+        <ChartTip spot={tip.spot} kicker={when(read.t, now)} title={WX_LABEL[read.wx]}>
+          <TipRow label={read.feels < read.temp - 2 ? `Feels like ${read.feels}°` : "Temperature"} value={`${read.temp}°`} />
+          <TipRow label="Chance of snow or rain" value={`${read.pop}%`} />
+          {read.snow >= 0.01 && <TipRow color={SNOW_STEPS[snowStep(read.snow)]!.color} label="Snow this hour" value={read.snow < 0.1 ? "<0.1″" : `${read.snow.toFixed(1)}″`} />}
+          {read.gust !== null && <TipRow label="Gusts" value={`${read.gust} mph`} />}
+          {read.vis !== null && read.vis < 3 && <TipRow label="Visibility" value={`${read.vis} mi`} />}
+          {spans.filter((span) => at! >= span.from && at! < span.to).map((span) => (
+            <span key={span.event} className="snowtip__note">
+              {span.event}
+            </span>
+          ))}
+        </ChartTip>
+      )}
+      <p className="chart__key">
         {spans.map((span) => (
           <span key={`${span.event}:${span.from}`}>
             <i className={span.warning ? "key key--alert key--warning" : "key key--alert"} /> {span.event}
