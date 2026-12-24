@@ -1,3 +1,5 @@
+import { useState } from "react";
+import type { Fresh } from "../fresh";
 import { useCount } from "../motion";
 import { HOME_TOWN } from "../origin";
 import { CONDITION_COLOR, CONDITION_ORDER, REGION_ID, ago, clock, compass, verdict } from "../conditions";
@@ -70,7 +72,11 @@ interface Props {
   selected: string;
   onSelect: (id: string) => void;
   /** What the newest report changed, while that is news. */
-  fresh: { stretches: number; lead: string | null } | null;
+  fresh: Fresh | null;
+  /** Show one of those changes on the map. */
+  onShowStretch: (id: number) => void;
+  /** The list of changes is open: keep it up past its two minutes. */
+  onHoldFresh: (held: boolean) => void;
 }
 
 const TALLY_WORD: Record<string, string> = {
@@ -123,7 +129,54 @@ function Tally({ data }: { data: Conditions }) {
   );
 }
 
-export function Hero({ data, base, origin, now, stale, selected, onSelect, fresh }: Props) {
+/** "New report just in", with what it changed. More than one change opens as a list; each goes to the map. */
+function FreshLine({ fresh, onShow, onHold }: { fresh: Fresh; onShow: (id: number) => void; onHold: (held: boolean) => void }) {
+  const [open, setOpen] = useState(false);
+  const more = fresh.changes.length - 1;
+  return (
+    <>
+      <span className="hero__fresh" role="status">
+        New report just in ·{" "}
+        {fresh.changes[0] ? (
+          <button type="button" className="hero__change" onClick={() => onShow(fresh.changes[0]!.id)}>
+            {fresh.changes[0].text}
+          </button>
+        ) : (
+          "no change on the roads"
+        )}
+        {more > 0 && (
+          <>
+            {" · "}
+            <button
+              type="button"
+              className="hero__change"
+              aria-expanded={open}
+              onClick={() => {
+                onHold(!open);
+                setOpen(!open);
+              }}
+            >
+              {more} more {more === 1 ? "change" : "changes"}
+            </button>
+          </>
+        )}
+      </span>
+      {open && (
+        <ul className="hero__changes">
+          {fresh.changes.slice(1).map((change) => (
+            <li key={change.id}>
+              <button type="button" className="hero__change" onClick={() => onShow(change.id)}>
+                {change.text}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+export function Hero({ data, base, origin, now, stale, selected, onSelect, fresh, onShowStretch, onHoldFresh }: Props) {
   // From Wausau, the report as published. From another town, that town's own trips.
   // The snow line is about the reader's own town when its forecast was fetched.
   const local = origin !== HOME_TOWN ? base.outlooks?.[origin] : undefined;
@@ -145,10 +198,7 @@ export function Hero({ data, base, origin, now, stale, selected, onSelect, fresh
           <span className={stale ? "pulse pulse--stale" : "pulse"} aria-hidden="true" />
           Updated <span className="mono">{ago(data.generatedAt, now)}</span>
           {fresh ? (
-            <span className="hero__fresh" role="status">
-              New report just in · {fresh.lead ?? "no change on the roads"}
-              {fresh.stretches > 1 && ` · ${fresh.stretches - 1} more ${fresh.stretches === 2 ? "change" : "changes"}`}
-            </span>
+            <FreshLine key={data.generatedAt} fresh={fresh} onShow={onShowStretch} onHold={onHoldFresh} />
           ) : (
             <span className="hero__src"> · 511 Wisconsin and the National Weather Service</span>
           )}

@@ -21,7 +21,7 @@ import {
 import { conditionOf, frames, nearest } from "../replay";
 import { shapeFor, type Camera, type Conditions, type LatLon, type Segment } from "../types";
 import { Replay } from "./Replay";
-import { SnowPlay, snowHours } from "./SnowPlay";
+import { STEP_MS, SnowPlay, snowHours } from "./SnowPlay";
 import { SNOW_STEPS, TRACE, snowStep } from "../snow";
 
 /**
@@ -70,6 +70,8 @@ interface Props {
   /** A route card under the pointer: drawn bolder, without moving the map. */
   hoverId: string | null;
   now: number;
+  /** A stretch to frame and open, picked from the banner's list of changes (`n` makes a repeat pick new). */
+  focus: { id: number; n: number } | null;
   /** Stretches a report that has just arrived changed: outlined on the map for a while. */
   flash: number[];
   onCamera: (id: number) => void;
@@ -88,7 +90,7 @@ interface Bubble {
 
 const lngLat = (points: LatLon[]) => points.map(([lat, lon]) => [lon, lat]);
 
-export function RoadMap({ data, areaId, hoverId, now, flash, onCamera, onSelect, trip, onClearTrip }: Props) {
+export function RoadMap({ data, areaId, hoverId, now, focus, flash, onCamera, onSelect, trip, onClearTrip }: Props) {
   const cell = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -99,6 +101,7 @@ export function RoadMap({ data, areaId, hoverId, now, flash, onCamera, onSelect,
   /** The reader has moved the map off the route it was framed on. */
   const [moved, setMoved] = useState(false);
   const [popup, setPopup] = useState<Bubble | null>(null);
+  const open = useRef<((segment: Segment, at: [number, number]) => void) | null>(null);
   const [tip, setTip] = useState<Bubble | null>(null);
   const [popupBox] = useState(() => document.createElement("div"));
   const [tipBox] = useState(() => document.createElement("div"));
@@ -173,6 +176,19 @@ export function RoadMap({ data, areaId, hoverId, now, flash, onCamera, onSelect,
   );
   const [replayAt, setReplayAt] = useState<number | null>(null);
   const replay = past && replayAt !== null ? nearest(past, replayAt) : null;
+  // A change picked in the banner: frame that stretch and open it.
+  useEffect(() => {
+    const segment = focus && data.segments.find((s) => s.id === focus.id);
+    if (!map || !segment) return;
+    const points = segment.lines.flat();
+    const bounds = new maplibregl.LngLatBounds();
+    for (const [lat, lon] of points) bounds.extend([lon, lat]);
+    map.fitBounds(bounds, { padding: 90, maxZoom: 11, duration: REDUCED ? 0 : 700 });
+    const middle = points[Math.floor(points.length / 2)]!;
+    open.current?.(segment, [middle[1], middle[0]]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, focus]);
+
   // A report that has just arrived: its changed stretches get an outline that beats a few times, then holds.
   useEffect(() => {
     if (!map || !map.getLayer("roads-flash")) return;
@@ -198,7 +214,26 @@ export function RoadMap({ data, areaId, hoverId, now, flash, onCamera, onSelect,
   // The forecast hour the town plates are counting snow up to (null: their usual 24-hour totals).
   const [snowAt, setSnowAt] = useState<number | null>(null);
   const [snowPlaying, setSnowPlaying] = useState(false);
-  const snowOffered = useMemo(() => Boolean(data.outlooks) && snowHours(data.outlooks!, now).length >= 6, [data.outlooks, Math.floor(now / 3_600_000)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const snowList = useMemo(() => (data.outlooks ? snowHours(data.outlooks, now) : []), [data.outlooks, Math.floor(now / 3_600_000)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const snowOffered = snowList.length >= 6;
+  // The clock is kept here, not in the strip under the map, which full screen does not show.
+  useEffect(() => {
+    if (!snowPlaying) return;
+    const index = snowAt === null ? -1 : snowList.indexOf(snowAt);
+    if (index < 0) {
+      if (snowList.length === 0) setSnowPlaying(false);
+      else setSnowAt(snowList[0]!);
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (index >= snowList.length - 1) {
+        setSnowPlaying(false);
+        setSnowAt(null);
+      } else setSnowAt(snowList[index + 1]!);
+    }, STEP_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snowPlaying, snowAt]);
   // Only the lit geometry: a refresh that changes nothing must not move the map.
   const areaPoints = useMemo(
     () => data.segments.filter((s) => (tripIds ? tripIds.has(s.id) : s.areas.includes(areaId))).flatMap((s) => (tripIds ? s.lines : shapeFor(s, areaId)).flat()),
@@ -331,14 +366,17 @@ export function RoadMap({ data, areaId, hoverId, now, flash, onCamera, onSelect,
         gl.on("click", () => setPopup(null));
         gl.on("click", "roads-hit", (event) => {
           const id = event.features?.[0]?.id as number | undefined;
-          const { segments: all, data: d, areaId: picked, now: at, onSelect: select } = latest.current;
-          const segment = all.find((s) => s.id === id);
-          if (!segment) return;
+          const segment = latest.current.segments.find((s) => s.id === id);
+          if (segment) showStretch(segment, [event.lngLat.lng, event.lngLat.lat]);
+        });
+        setMap(gl);
+        function showStretch(segment: Segment, at: [number, number]) {
+          const { data: d, areaId: picked, now: at_, onSelect: select } = latest.current;
           const routes = d.areas.filter((a) => a.strip !== null && a.id !== picked && segment.areas.includes(a.id));
           opener.current = null;
           setTip(null);
           setPopup({
-            at: [event.lngLat.lng, event.lngLat.lat],
+            at,
             node: (
               <>
                 <p className="popup__title">{segment.roadway}</p>
@@ -347,7 +385,7 @@ export function RoadMap({ data, areaId, hoverId, now, flash, onCamera, onSelect,
                   <span className="swatch" style={{ background: CONDITION_COLOR[segment.condition] }} /> <strong>{segment.condition}</strong> · surface{" "}
                   {segment.surface.toLowerCase()}
                 </p>
-                <p className="mono popup__time">Reported {ago(segment.updated, at)}</p>
+                <p className="mono popup__time">Reported {ago(segment.updated, at_)}</p>
                 <RouteLinks
                   routes={routes}
                   onSelect={(route) => {
@@ -358,8 +396,8 @@ export function RoadMap({ data, areaId, hoverId, now, flash, onCamera, onSelect,
               </>
             ),
           });
-        });
-        setMap(gl);
+        }
+        open.current = showStretch;
       });
     })();
     return () => {
@@ -973,12 +1011,13 @@ export function RoadMap({ data, areaId, hoverId, now, flash, onCamera, onSelect,
           </p>
         )}
         {/* Phones: the snow player sits under the map, out of sight of the plates it changes. */}
-        {snowOffered && !full && snowAt === null && !replay && map && (
+        {snowOffered && snowAt === null && !replay && map && (
           <button
             type="button"
-            className="map-snowplay"
+            className={full ? "map-snowplay map-snowplay--full" : "map-snowplay"}
             onClick={() => {
-              track("snow_play", { from: "map" });
+              track("snow_play", { from: full ? "full" : "map" });
+              setReplayAt(null);
               setSnowPlaying(true);
             }}
           >

@@ -595,3 +595,10 @@ Condition colors follow 511 Wisconsin's legend. Condition is always shown as tex
   banner map cuts a route's stretches off where they run on past its last town (within 20
   miles of it, measured along the way in from the town before): the nub past Madison. The
   outlying counties are drawn a little stronger on the small card and the newsletter picture.
+- Dec 24: the snow clock is the map's (`RoadMap`, `STEP_MS`), not the strip's, so full screen
+  plays too: its button shows at every width there, and on phones sits above the color key.
+  The banner's new-report line is `FreshLine` in `Hero.tsx`: the lead change and "2 more
+  changes" are buttons; the second opens the list (which holds the line past its two minutes,
+  `freshHeld`), and any change frames that stretch on the map and opens its popup (`focus`
+  prop; event `change_open`). Stretches of one highway in one county that changed the same way
+  are one line ("... · 3 stretches"). Storm rehearsal run again after this: passed.

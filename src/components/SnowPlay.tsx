@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type PointerEvent } from "react";
+import { useMemo, type PointerEvent } from "react";
 import { track } from "../analytics";
 import { hourLabel, when } from "../conditions";
 import { ICE_COLOR, SNOW_STEPS, TRACE, snowStep } from "../snow";
@@ -18,7 +18,8 @@ interface Props {
 }
 
 const HEIGHT = 34;
-const STEP_MS = 520;
+/** How long each forecast hour shows while playing. The map keeps the clock, so full screen plays too. */
+export const STEP_MS = 520;
 
 /** The hours every town's forecast shares from now on, or [] when no town expects snow. */
 export function snowHours(towns: Record<string, Hour[]>, nowMs: number): number[] {
@@ -51,20 +52,6 @@ export function SnowPlay({ towns, at, onAt, playing, onPlaying: setPlaying, now 
     [hours, towns],
   );
   const index = at === null ? -1 : hours.indexOf(at);
-
-  useEffect(() => {
-    if (!playing) return;
-    // Started from the map's own button, with nothing showing yet: begin at the first hour.
-    if (index < 0) return onAt(hours[0]!);
-    const timer = setTimeout(() => {
-      if (index >= hours.length - 1) {
-        setPlaying(false);
-        onAt(null);
-      } else onAt(hours[index + 1]!);
-    }, STEP_MS);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, index]);
 
   const { tip, show, hide } = useTip<number>();
   if (hours.length < 6) return null;

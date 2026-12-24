@@ -13,6 +13,11 @@ export interface Fresh {
   areas: string[];
   /** The most serious change in words: "WIS 29 in Clark County: now partially covered". */
   lead: string | null;
+  /**
+   * Every change in words, most serious first. Stretches of one highway in one county that
+   * changed the same way are one line ("... · 3 stretches"); `id` is the longest of them.
+   */
+  changes: { id: number; text: string }[];
 }
 
 const rank = (condition: Condition) => CONDITION_ORDER.indexOf(condition);
@@ -29,13 +34,21 @@ export function whatChanged(was: Conditions, next: Conditions): Fresh {
   const worst = new Map(was.areas.map((area) => [area.id, area.worst]));
   const changed = next.segments.filter((segment) => before.has(segment.id) && before.get(segment.id) !== segment.condition);
   // The change a driver most needs: the worst new condition, then the longest stretch.
-  const first = [...changed].sort((a, b) => rank(a.condition) - rank(b.condition) || b.miles - a.miles)[0];
+  const lines = new Map<string, { id: number; count: number }>();
+  for (const segment of [...changed].sort((a, b) => rank(a.condition) - rank(b.condition) || b.miles - a.miles)) {
+    const text = `${roadLabel(segment.roadway)} in ${segment.county} County: ${words(segment.condition, before.get(segment.id)!)}`;
+    const line = lines.get(text);
+    if (line) line.count += 1;
+    else lines.set(text, { id: segment.id, count: 1 });
+  }
+  const changes = [...lines].map(([text, { id, count }]) => ({ id, text: count > 1 ? `${text} · ${count} stretches` : text }));
   return {
     stretches: changed.length,
     ids: changed.map((segment) => segment.id),
     was: Object.fromEntries(changed.map((segment) => [segment.id, before.get(segment.id)!])),
     areas: next.areas.filter((area) => worst.has(area.id) && worst.get(area.id) !== area.worst).map((area) => area.id),
-    lead: first ? `${roadLabel(first.roadway)} in ${first.county} County: ${words(first.condition, before.get(first.id)!)}` : null,
+    lead: changes[0]?.text ?? null,
+    changes,
   };
 }
 

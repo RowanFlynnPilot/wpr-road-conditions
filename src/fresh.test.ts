@@ -25,12 +25,21 @@ describe("whatChanged", () => {
     expect(fresh.ids).toEqual([1, 2]);
     expect(fresh.lead).toBe("WIS 29 in Clark County: now completely covered");
     expect(fresh.areas).toEqual(["west", "north"]);
+    expect(fresh.changes.map((change) => change.text)).toEqual(["WIS 29 in Clark County: now completely covered", "US 51 in Lincoln County: back to normal"]);
   });
 
   it("says a road is back to normal, and nothing when nothing moved", () => {
     const calm = report({ 2: "Normal" }, { north: "Normal" });
     expect(whatChanged(report({ 2: "Partially Covered" }, { north: "Partially Covered" }), calm).lead).toBe("US 51 in Lincoln County: back to normal");
     expect(whatChanged(calm, calm)).toMatchObject({ stretches: 0, lead: null, areas: [] });
+  });
+});
+
+describe("whatChanged, one highway in one county", () => {
+  it("puts stretches that changed the same way on one line", () => {
+    const fresh = whatChanged(report({ 2: "Normal", 3: "Normal", 4: "Normal" }, {}), report({ 2: "Partially Covered", 3: "Partially Covered", 4: "Normal" }, {}));
+    expect(fresh.stretches).toBe(2);
+    expect(fresh.changes).toEqual([{ id: 2, text: "US 51 in Lincoln County: now partially covered · 2 stretches" }]);
   });
 });
 

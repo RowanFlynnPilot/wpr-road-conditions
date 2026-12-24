@@ -171,12 +171,14 @@ export function App() {
 
   // What the newest report changed, for two minutes after it arrives while the page is open.
   const [fresh, setFresh] = useState<Fresh | null>(null);
+  const [freshHeld, setFreshHeld] = useState(false);
+  const [focus, setFocus] = useState<{ id: number; n: number } | null>(null);
   const latest = useRef<Conditions | null>(null);
   useEffect(() => {
-    if (!fresh) return;
+    if (!fresh || freshHeld) return;
     const timer = setTimeout(() => setFresh(null), FRESH_MS);
     return () => clearTimeout(timer);
-  }, [fresh]);
+  }, [fresh, freshHeld]);
 
   useEffect(() => {
     let loaded = 0;
@@ -185,7 +187,10 @@ export function App() {
         .then((next) => {
           loaded = Date.now();
           const was = latest.current;
-          if (was && next.generatedAt !== was.generatedAt) setFresh(whatChanged(was, next));
+          if (was && next.generatedAt !== was.generatedAt) {
+            setFreshHeld(false);
+            setFresh(whatChanged(was, next));
+          }
           latest.current = next;
           setData(next);
           setError(null);
@@ -326,7 +331,16 @@ export function App() {
   return (
     <main className="app">
       <Flag now={now} />
-      <Hero data={data} base={published} origin={origin} now={now} stale={stale} selected={areaId} onSelect={pick} fresh={fresh} />
+      <Hero data={data} base={published} origin={origin} now={now} stale={stale} selected={areaId}
+        onSelect={pick}
+        fresh={fresh}
+        onHoldFresh={setFreshHeld}
+        onShowStretch={(id) => {
+          track("change_open");
+          setFocus({ id, n: Date.now() });
+          scrollTo("#map-title");
+        }}
+      />
       <nav className="jump" aria-label="On this page">
         {[
           ["Routes", ".routes-section"],
@@ -391,6 +405,7 @@ export function App() {
             areaId={areaId}
             hoverId={hoverId}
             now={now}
+            focus={focus}
             flash={fresh?.ids ?? NO_IDS}
             onCamera={openCamera}
             onSelect={(id) => select(id, "map")}
