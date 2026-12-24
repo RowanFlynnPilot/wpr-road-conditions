@@ -9,12 +9,13 @@ export interface Pavement {
   /** 511's word, lower case ("damp", "wet near freezing"). */
   surface: string;
   miles: number;
-  /** The reading itself names freezing, ice, frost or slush. */
+  /** The reading itself names freezing, ice, frost, slush or snow. */
   icy: boolean;
 }
 
 const PLAIN = /^(dry|no report|unknown|not reported|n\/a)?$/;
-const ICY = /freez|ice|icy|frost|slush/;
+// "Snow" since Dec. 2026: WisDOT lists "snow-covered" among the readings 511 gives a stretch.
+const ICY = /freez|ice|icy|frost|slush|snow/;
 
 /** Miles of normal-condition highway in an area by pavement reading, most miles first; under a mile is dropped. */
 export function pavement(segments: Segment[], areaId: string): Pavement[] {

@@ -602,3 +602,38 @@ Condition colors follow 511 Wisconsin's legend. Condition is always shown as tex
   `freshHeld`), and any change frames that stretch on the map and opens its popup (`focus`
   prop; event `change_open`). Stretches of one highway in one county that changed the same way
   are one line ("... · 3 stretches"). Storm rehearsal run again after this: passed.
+
+## Week ahead, power outages, snow-covered pavement (added Dec 23, 2026)
+
+- `weekAhead` ({fetched, through, towns}): the Weather Prediction Center's probabilistic storm
+  severity index, the chance in each of the next seven days (each ends 6 a.m. Central) of
+  winter-storm impacts, from `outlooks/wpc_wssi_p/MapServer` (keyless). Layers kept
+  (`config.WEEK_AHEAD_LAYERS`): overall minor 1, moderate 2, major 3; ice 21 and blowing snow 26
+  at minor level. Each layer has 24-hour windows starting every six hours with contours from 5
+  to 95 percent; the fetch asks for `validend LIKE '12Z%'` (one window a day; `validend` reads
+  "12Z 2026/12/24"), names its fields (`outFields=*` answers 400), and a town takes the highest
+  contour it sits in, 10 percent or more. Six calls on the snow odds' clock
+  (`fetch.fetch_week_ahead`, optional source `week`), about four seconds in all. `through`
+  comes from a distinct-values call, so quiet days still show as "<10%".
+- It is the third part of the "Storm odds" box (`WeekAhead` in `Outlook.tsx`): seven columns,
+  the bar and figure the chance of at least minor impacts, darker for moderate, with moderate,
+  major, blowing snow and ice written under. "Minor", "moderate" and "major" are the Weather
+  Service's scale; the note under the strip shortens its own definitions (winter, hazardous,
+  dangerous or impossible driving). With nothing at 10 percent all week the box becomes one
+  line, "No winter storm in sight". Checked with the real pull (Wausau 20 then 50 percent).
+- `outages` ({fetched, utility, customers, counties, items}; null if unread): Wisconsin Public
+  Service's own outage list, `wisconsinpublicservice.com/outagesummary/view/OutageEventJSON`
+  (keyless, undocumented, read every run, optional source `outages`). Each outage has a point,
+  cause, crew status, times as the utility words them, and `Slices` of customers by city and
+  county; `build.build_outages` counts only slices in the ten counties. The restoration field
+  is sometimes a sentence, not a time: the popup then prints it as its own line.
+- Outages are black-and-yellow bolt pins on the map (layer "Power outages", on by default,
+  offered only when there are any; ringed yellow from 100 customers). With 25 or more
+  customers out (`OUTAGE_LEAST`) a line sits under the alerts (`Outages.tsx`), counted by
+  county, with "Show on the map" (event `outages_map`). Always say "Wisconsin Public Service
+  customers" and "the utility's own estimate": other utilities serve parts of the counties
+  (Alliant, Xcel, co-ops, city utilities) and are not in it.
+- Pavement: WisDOT said on Dec 16, 2026 that a stretch's surface now reads dry, wet, wet near
+  freezing or snow-covered, so `pavement.ts` counts "snow" among the readings worth a line on
+  a card. Still not seen in real data.
+- The storm rehearsal invents a week ahead and four outages.

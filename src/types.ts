@@ -201,6 +201,44 @@ export interface StormDay {
   ice?: number;
 }
 
+/**
+ * One day (6 a.m. to 6 a.m. Central) of the Weather Prediction Center's probabilistic storm
+ * severity index: the percent chance of winter-storm impacts at each level, and of minor
+ * impacts from ice or blowing snow alone. Chances under 10 are absent.
+ */
+export interface WeekDay {
+  start: number;
+  end: number;
+  minor?: number;
+  moderate?: number;
+  major?: number;
+  ice?: number;
+  blowing?: number;
+}
+
+/** One power outage, as the utility's own map gives it. Times are the utility's words. */
+export interface Outage {
+  lat: number;
+  lon: number;
+  /** Customers out inside the ten counties. */
+  customers: number;
+  county: string;
+  places: string[];
+  cause: string;
+  crew: string;
+  since: string;
+  restore: string;
+}
+
+export interface Outages {
+  fetched: number;
+  utility: string;
+  customers: number;
+  /** Customers out by county, most first. */
+  counties: Record<string, number>;
+  items: Outage[];
+}
+
 export interface Conditions {
   generatedAt: number;
   /** False when 511 is reporting no winter road conditions at all. */
@@ -235,6 +273,10 @@ export interface Conditions {
   } | null;
   /** Weather Prediction Center four-day Winter Storm Outlook (experimental), by town; `through` is the last hour it covers. */
   stormOutlook?: { fetched: number; through: number | null; towns: Record<string, StormDay[]> } | null;
+  /** Seven-day storm-impact odds by town; `through` is the last hour the service covers. */
+  weekAhead?: { fetched: number; through: number | null; towns: Record<string, WeekDay[]> } | null;
+  /** Power outages from one utility; null when it could not be read. */
+  outages?: Outages | null;
   stations: Station[];
   signs: Sign[];
   travelTimes: TravelTime[];

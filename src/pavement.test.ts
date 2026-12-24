@@ -28,4 +28,9 @@ describe("pavement", () => {
   it("says nothing for dry roads or under a mile", () => {
     expect(pavement([stretch(1, "Normal", "Dry", 20), stretch(2, "Normal", "Damp", 0.3)], "north")).toEqual([]);
   });
+
+  it("takes a snow-covered reading as one worth a line on a card", () => {
+    const items = pavement([stretch(1, "Normal", "Snow-covered", 4)], "north");
+    expect(items).toEqual([{ surface: "snow-covered", miles: 4, icy: true }]);
+  });
 });

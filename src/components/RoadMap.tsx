@@ -88,6 +88,9 @@ interface Bubble {
   offset?: number;
 }
 
+/** The utility gives a restoration estimate as "Dec 23, 10:00 p.m.", or a sentence when it has none. */
+const timed = (text: string) => /^[A-Z][a-z]{2}\.? \d{1,2}, /.test(text);
+const BOLT = '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M7 0 2 7h3l-1 5 6-7.5H6.6z" fill="currentColor"/></svg>';
 const lngLat = (points: LatLon[]) => points.map(([lat, lon]) => [lon, lat]);
 
 export function RoadMap({ data, areaId, hoverId, now, focus, flash, onCamera, onSelect, trip, onClearTrip }: Props) {
@@ -159,11 +162,13 @@ export function RoadMap({ data, areaId, hoverId, now, focus, flash, onCamera, on
     impact: false,
     depth: false,
     reports: true,
+    outages: true,
     cameras: true,
     temps: true,
     roadwork: false,
   });
   const reports = data.snowReports ?? [];
+  const outages = data.outages?.items ?? [];
   const inArea = (item: { areas: string[] }) => item.areas.includes(areaId);
   const dim = (item: { areas: string[] }) => (inArea(item) ? 1 : 0.28);
   // Which highway stretches are lit: the planned trip's when there is one, else the selected area's.
@@ -262,6 +267,7 @@ export function RoadMap({ data, areaId, hoverId, now, focus, flash, onCamera, on
     impact: data.impact.length > 0 || data.alerts.length > 0,
     depth: data.inSeason,
     reports: reports.length > 0,
+    outages: outages.length > 0,
     cameras: data.cameras.length > 0,
     temps: data.stations.length > 0,
     roadwork: data.events.some((e) => !isUrgent(e)),
@@ -673,6 +679,45 @@ export function RoadMap({ data, areaId, hoverId, now, focus, flash, onCamera, on
               </p>
               <p>Reported to the National Weather Service{report.source && ` by: ${report.source.toLowerCase() === "public" ? "the public" : report.source}`}</p>
               <p className="mono popup__time">Measured {ago(report.at, now)}</p>
+            </>,
+          ),
+        });
+      }
+    }
+    if (layers.outages) {
+      for (const outage of outages) {
+        const where = outage.places.join(", ") || `${outage.county} County`;
+        const many = outage.customers.toLocaleString("en-US");
+        list.push({
+          key: `o${outage.lat},${outage.lon}`,
+          className: outage.customers >= 100 ? "pin pin--outage pin--outage-big" : "pin pin--outage",
+          html: BOLT,
+          lat: outage.lat,
+          lon: outage.lon,
+          size: outage.customers >= 100 ? [26, 26] : [20, 20],
+          z: 2,
+          rank: outage.customers >= 100 ? 45 : 25,
+          label: `Power outage, ${many} ${outage.customers === 1 ? "customer" : "customers"}, ${where}`,
+          onClick: open(
+            [outage.lon, outage.lat],
+            <>
+              <p className="popup__title">
+                Power out: {many} {outage.customers === 1 ? "customer" : "customers"}
+              </p>
+              <p>
+                {where}
+                {outage.places.length > 0 && `, ${outage.county} County`}
+              </p>
+              {outage.cause && <p>Cause: {outage.cause.toLowerCase()}</p>}
+              {outage.crew && <p>Crew: {outage.crew.toLowerCase()}</p>}
+              <p className="mono popup__time">
+                {outage.since && `Out since ${outage.since}`}
+                {outage.since && timed(outage.restore) && " · "}
+                {timed(outage.restore) && `estimated back ${outage.restore}`}
+              </p>
+              {/* Not a time: the utility's own note ("Reassessing – outage may require multiple crews"). */}
+              {outage.restore && !timed(outage.restore) && <p>{outage.restore}</p>}
+              <p className="popup__src">{data.outages?.utility}'s own estimate</p>
             </>,
           ),
         });
@@ -1103,6 +1148,12 @@ export function RoadMap({ data, areaId, hoverId, now, focus, flash, onCamera, on
           <li>
             <span className="pin pin--routine pin--key" />
             Roadwork or scheduled closure
+          </li>
+        )}
+        {layers.outages && outages.length > 0 && (
+          <li>
+            <span className="pin pin--outage pin--key" dangerouslySetInnerHTML={{ __html: BOLT }} />
+            Power outage ({data.outages?.utility})
           </li>
         )}
         {layers.reports && reports.length > 0 && (

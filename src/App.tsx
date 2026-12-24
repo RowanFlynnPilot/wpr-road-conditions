@@ -2,6 +2,7 @@ import { Suspense, lazy, startTransition, useEffect, useMemo, useRef, useState }
 import { Alerts } from "./components/Alerts";
 import { Briefing, stormAlert, worstRoute } from "./components/Briefing";
 import { Flag } from "./components/Flag";
+import { OUTAGE_LEAST, OutageLine } from "./components/Outages";
 import { Hero } from "./components/Hero";
 import { RouteCards } from "./components/RouteCards";
 import { RouteSheet } from "./components/RouteSheet";
@@ -365,6 +366,16 @@ export function App() {
       </nav>
       <SponsorBanner />
       <Alerts alerts={mine.alerts} available={data.alertsAvailable ?? true} notices={data.notices ?? []} />
+      {data.outages && data.outages.customers >= OUTAGE_LEAST && (
+        <OutageLine
+          outages={data.outages}
+          now={now}
+          onShow={() => {
+            track("outages_map");
+            scrollTo("#map-title");
+          }}
+        />
+      )}
       <Briefing
         alerts={data.alerts}
         area={area}
@@ -459,6 +470,7 @@ export function App() {
           reports={data.snowReports}
           odds={data.snowOdds?.towns}
           storms={data.stormOutlook}
+          week={data.weekAhead}
           forecasters={data.forecasters}
           impact={data.impact}
           alerts={data.alerts}

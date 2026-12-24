@@ -269,6 +269,42 @@ def build_storm_outlook(raw: dict, stops) -> dict:
     }
 
 
+def build_week_ahead(raw: dict, stops, least: int) -> dict:
+    """The seven-day storm-impact odds at each town. `raw["layers"]` maps a kind ("minor",
+    "moderate", "major" overall; "ice", "blowing" for those causes at minor level) to that
+    layer's contours over the region, each with its percent (`prob`) and the 24 hours it covers
+    (`validend` like "12Z 2026/12/24"). A town takes the highest contour it sits inside;
+    chances under `least` percent are left out. `raw["days"]` lists every day the service
+    covers. Returns {"through": the last hour covered, "towns": {town: [{start, end, minor?,
+    moderate?, major?, ice?, blowing?}]}}, days with a chance only."""
+
+    def end_of(text) -> int | None:
+        try:
+            return int(datetime.strptime(str(text).strip(), "%HZ %Y/%m/%d").replace(tzinfo=timezone.utc).timestamp())
+        except ValueError:
+            return None
+
+    ends = [end_of(feature["attributes"].get("validend")) for feature in raw["days"].get("features", [])]
+    towns: dict[str, dict[int, dict]] = {}
+    for kind, layer in raw["layers"].items():
+        for feature in layer.get("features", []):
+            attributes = feature["attributes"]
+            end = end_of(attributes.get("validend"))
+            percent = attributes.get("prob")
+            if end is None or percent is None or percent < least:
+                continue
+            rings = feature.get("geometry", {}).get("rings", [])
+            for stop in stops:
+                if not _inside(stop.lon, stop.lat, rings):
+                    continue
+                entry = towns.setdefault(stop.name, {}).setdefault(end, {"start": end - 86400, "end": end})
+                entry[kind] = max(int(percent), entry.get(kind, 0))
+    return {
+        "through": max((end for end in ends if end is not None), default=None),
+        "towns": {name: [days[end] for end in sorted(days)] for name, days in towns.items()},
+    }
+
+
 def key_messages(text: str, most: int) -> list[str]:
     """The bullets under "KEY MESSAGES" in a forecast discussion, each as one line of prose.
     The section runs to the "&&" that ends it; a discussion without one gives []."""

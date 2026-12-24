@@ -134,6 +134,29 @@ def rehearse(data: dict, mode: str, now: int) -> dict:
             ]
             for stop in STOPS
         }}
+        # The week ahead: this storm, a quiet stretch, then a second system on day six.
+        data["weekAhead"] = {"fetched": now, "through": morning + 6 * 86400, "towns": {
+            stop.name: [
+                {"start": morning - 86400, "end": morning, "minor": 95, "moderate": 70 if stop.lat > 44.9 else 40, "major": 20, "blowing": 50},
+                {"start": morning, "end": morning + 86400, "minor": 60, "moderate": 20, "blowing": 30, **({"ice": 10} if stop.lat < 44.6 else {})},
+                {"start": morning + 4 * 86400, "end": morning + 5 * 86400, "minor": 30},
+                {"start": morning + 5 * 86400, "end": morning + 6 * 86400, "minor": 40, "moderate": 10},
+            ]
+            for stop in STOPS
+        }}
+        # Power out here and there, most of it where the snow is heaviest.
+        outs = [
+            {"lat": 44.97, "lon": -89.66, "customers": 1840, "county": "Marathon", "places": ["Wausau", "Rib Mountain"], "cause": "Tree contact with wire",
+             "crew": "Working on it", "since": "Dec 23, 4:12 p.m.", "restore": "Dec 23, 11:30 p.m."},
+            {"lat": 45.19, "lon": -89.70, "customers": 612, "county": "Lincoln", "places": ["Merrill"], "cause": "Weather",
+             "crew": "On the way", "since": "Dec 23, 5:40 p.m.", "restore": "Dec 24, 2:00 a.m."},
+            {"lat": 45.64, "lon": -89.41, "customers": 233, "county": "Oneida", "places": ["Rhinelander", "Pelican"], "cause": "Not yet determined",
+             "crew": "Assigned", "since": "Dec 23, 6:05 p.m.", "restore": ""},
+            {"lat": 44.89, "lon": -89.62, "customers": 9, "county": "Marathon", "places": ["Schofield"], "cause": "Equipment problem",
+             "crew": "Working on it", "since": "Dec 23, 6:31 p.m.", "restore": "Dec 23, 9:00 p.m."},
+        ]
+        data["outages"] = {"fetched": now, "utility": "Wisconsin Public Service", "customers": sum(o["customers"] for o in outs),
+                           "counties": {"Marathon": 1849, "Lincoln": 612, "Oneida": 233}, "items": outs}
         # Spotter reports so far: more to the west, where the snow began.
         data["snowReports"] = sorted(
             (

@@ -194,7 +194,7 @@ export function Hero({ data, base, origin, now, stale, selected, onSelect, fresh
         <h1>{v.headline}</h1>
         {v.detail && <p className="hero__dek">{v.detail}</p>}
         <Tally data={data} />
-        <p className="hero__stamp">
+        <div className="hero__stamp">
           <span className={stale ? "pulse pulse--stale" : "pulse"} aria-hidden="true" />
           Updated <span className="mono">{ago(data.generatedAt, now)}</span>
           {fresh ? (
@@ -202,7 +202,7 @@ export function Hero({ data, base, origin, now, stale, selected, onSelect, fresh
           ) : (
             <span className="hero__src"> · 511 Wisconsin and the National Weather Service</span>
           )}
-        </p>
+        </div>
         {stale && (
           <p className="hero__stale" role="alert">
             This data is more than 30 minutes old. Check <a href="https://511wi.gov">511wi.gov</a> before you

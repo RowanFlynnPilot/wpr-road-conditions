@@ -714,3 +714,56 @@ def test_ice_odds_sit_beside_the_snow_odds():
         ]},
     }
     assert build_snow_odds(raw, None, 5_000)["towns"]["Wausau"][0]["odds"] == {"4": "moderate", "ice": "slight"}
+
+
+def test_week_ahead_takes_the_highest_contour_per_day_and_carries_forward():
+    from scraper.build import build_week_ahead
+    from scraper.config import WAUSAU
+
+    def contour(percent, half, valid="12Z 2026/12/24"):
+        lon, lat = WAUSAU.lon, WAUSAU.lat
+        ring = [[lon - half, lat - half], [lon + half, lat - half], [lon + half, lat + half], [lon - half, lat + half], [lon - half, lat - half]]
+        return {"attributes": {"prob": float(percent), "validend": valid}, "geometry": {"rings": [ring]}}
+
+    raw = {
+        "layers": {
+            "minor": {"features": [contour(5, 5.0), contour(20, 3.0), contour(50, 0.2), contour(30, 0.2, "12Z 2026/12/27")]},
+            "moderate": {"features": [contour(5, 0.2)]},  # under ten percent: not shown
+            "blowing": {"features": [contour(10, 0.2)]},
+        },
+        "days": {"features": [{"attributes": {"validend": day}} for day in ("12Z 2026/12/24", "12Z 2026/12/30", "bad")]},
+    }
+    week = build_week_ahead(raw, None, 5_000)
+    end = 1798113600  # 12Z Dec 24, 2026
+    assert week["fetched"] == 5_000
+    assert week["through"] == end + 6 * 86400
+    assert week["towns"]["Wausau"] == [
+        {"start": end - 86400, "end": end, "minor": 50, "blowing": 10},
+        {"start": end + 2 * 86400, "end": end + 3 * 86400, "minor": 30},
+    ]
+    assert week["towns"]["Green Bay"] == [{"start": end - 86400, "end": end, "minor": 20}]
+    assert build_week_ahead(None, {"weekAhead": week}, 5_000 + 3600) == week
+    assert build_week_ahead(None, {"weekAhead": week}, 5_000 + 13 * 3600) is None
+
+
+def test_outages_count_only_customers_in_the_ten_counties():
+    from scraper.build import build_outages
+
+    def event(lat, slices, **more):
+        return {"Latitude": lat, "Longitude": -89.6, "OffTime": "Dec 23, 7:22 p.m.", "ETR": "Dec 23, 10:00 p.m.", "CrewStatus": "On the way",
+                "Cause": "Tree  contact", "Slices": [{"AffectedCusts": n, "City": city, "County": county} for n, city, county in slices], **more}
+
+    outages = build_outages([
+        event(44.9, [(40, "wausau", "marathon"), (12, "merrill", "lincoln")]),
+        event(45.0, [(300, "peshtigo", "marinette")]),          # outside the ten counties
+        event(44.5, [(7, "stevens point", "portage"), (90, "green bay", "brown")]),
+        event(None, [(5, "wausau", "marathon")]),                # no point to pin
+    ], 9_000)
+    assert outages["customers"] == 59
+    assert outages["counties"] == {"Marathon": 40, "Lincoln": 12, "Portage": 7}
+    assert [item["customers"] for item in outages["items"]] == [52, 7]
+    assert outages["items"][0] == {
+        "lat": 44.9, "lon": -89.6, "customers": 52, "county": "Marathon", "places": ["Wausau", "Merrill"],
+        "cause": "Tree contact", "crew": "On the way", "since": "Dec 23, 7:22 p.m.", "restore": "Dec 23, 10:00 p.m.",
+    }
+    assert build_outages([], 9_000)["customers"] == 0

@@ -15,7 +15,7 @@ from pathlib import Path
 import requests
 
 from .build import build
-from .config import FORECAST_OFFICES, KEY_MESSAGES_REFRESH_SECONDS, PUBLISHED_URL, STORM_OUTLOOK_LAYERS, SNOW_ODDS_LAYERS, SNOW_ODDS_REFRESH_SECONDS, STOPS, WAUSAU, WSSI_LAYERS, WSSI_LEVELS
+from .config import FORECAST_OFFICES, KEY_MESSAGES_REFRESH_SECONDS, PUBLISHED_URL, STORM_OUTLOOK_LAYERS, SNOW_ODDS_LAYERS, WEEK_AHEAD_LAYERS, SNOW_ODDS_REFRESH_SECONDS, STOPS, WAUSAU, WSSI_LAYERS, WSSI_LEVELS
 
 OUTPUT = Path(__file__).resolve().parent.parent / "public" / "data" / "conditions.json"
 WI511 = "https://511wi.gov/api"
@@ -133,6 +133,34 @@ def fetch_storm_outlook(previous: dict | None) -> dict | None:
     return layers if all(value is not None and "features" in value for value in layers.values()) else None
 
 
+WSSI_P = "https://mapservices.weather.noaa.gov/vector/rest/services/outlooks/wpc_wssi_p/MapServer"
+WPS_OUTAGES = "https://www.wisconsinpublicservice.com/outagesummary/view/OutageEventJSON"
+
+
+def fetch_week_ahead(previous: dict | None) -> dict | None:
+    """The seven-day storm-impact contours over the route towns, one layer per level or cause,
+    for the days that end at 12Z, plus the list of days the service covers. Skipped (None)
+    while the last run's copy is fresh, and when any call fails."""
+    if previous and time.time() - int((previous.get("weekAhead") or {}).get("fetched", 0)) < SNOW_ODDS_REFRESH_SECONDS:
+        return None
+    lats, lons = [stop.lat for stop in STOPS], [stop.lon for stop in STOPS]
+    box = f"{min(lons) - 0.1},{min(lats) - 0.1},{max(lons) + 0.1},{max(lats) + 0.1}"
+    daily = "validend LIKE '12Z%'"
+    layers = {
+        kind: optional(f"week ahead, {kind}", lambda layer=layer: get(f"{WSSI_P}/{layer}/query", {
+            "where": daily, "geometry": box, "geometryType": "esriGeometryEnvelope", "inSR": 4326, "outSR": 4326,
+            "spatialRel": "esriSpatialRelIntersects", "outFields": "prob,validend",
+            "maxAllowableOffset": 0.04, "geometryPrecision": 3, "f": "json",
+        }))
+        for kind, layer in WEEK_AHEAD_LAYERS.items()
+    }
+    days = optional("week ahead, days", lambda: get(f"{WSSI_P}/{WEEK_AHEAD_LAYERS['minor']}/query", {
+        "where": daily, "outFields": "validend", "returnDistinctValues": "true", "returnGeometry": "false", "f": "json",
+    }))
+    good = all(value is not None and "features" in value for value in [*layers.values(), days])
+    return {"layers": layers, "days": days} if good else None
+
+
 def fetch_extras(key: dict) -> dict:
     with ThreadPoolExecutor(max_workers=4) as pool:
         grids = dict(zip(
@@ -155,6 +183,8 @@ def fetch_extras(key: dict) -> dict:
     return {
         "odds": fetch_snow_odds(previous),
         "wso": fetch_storm_outlook(previous),
+        "week": fetch_week_ahead(previous),
+        "outages": optional("power outages", lambda: get(WPS_OUTAGES)),
         "afd": fetch_discussions(previous),
         "grids": {grid: data for grid, data in grids.items() if data},
         "observation": optional("Wausau observation", lambda: get(f"{NWS}/stations/KAUW/observations/latest")),

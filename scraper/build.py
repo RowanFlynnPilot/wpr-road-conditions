@@ -25,6 +25,9 @@ from .config import (
     HISTORY_SECONDS,
     SNOW_ODDS_BANDS,
     SNOW_ODDS_KEEP_SECONDS,
+    OUTAGE_MAX,
+    OUTAGE_UTILITY,
+    WEEK_AHEAD_LEAST,
     FORECAST_OFFICES,
     KEY_MESSAGES_KEEP_SECONDS,
     KEY_MESSAGES_MAX,
@@ -540,6 +543,54 @@ def build_storm_outlook(raw: dict | None, previous: dict | None, now: int) -> di
     return None
 
 
+def build_week_ahead(raw: dict | None, previous: dict | None, now: int) -> dict | None:
+    """This run's seven-day storm-impact odds, or the last run's carried forward, like the snow odds."""
+    if raw:
+        return {"fetched": now, **weather.build_week_ahead(raw, STOPS, WEEK_AHEAD_LEAST)}
+    kept = (previous or {}).get("weekAhead")
+    if kept and now - int(kept.get("fetched", 0)) <= SNOW_ODDS_KEEP_SECONDS:
+        return kept
+    return None
+
+
+def build_outages(raw: list[dict], now: int) -> dict:
+    """Power outages in the ten counties, from one utility's own outage map. An outage is a
+    point with the customers out by city and county (`Slices`); only the part inside the
+    counties is counted. Times stay as the utility words them ("Dec 23, 10:00 p.m.").
+    Biggest first."""
+    region = {county.lower(): county for county in REGION_COUNTIES}
+    counties: dict[str, int] = {}
+    items = []
+    for event in raw:
+        slices = [s for s in event.get("Slices") or [] if str(s.get("County") or "").strip().lower() in region and int(s.get("AffectedCusts") or 0) > 0]
+        if not slices or event.get("Latitude") is None or event.get("Longitude") is None:
+            continue
+        slices.sort(key=lambda s: -int(s["AffectedCusts"]))
+        for s in slices:
+            county = region[str(s["County"]).strip().lower()]
+            counties[county] = counties.get(county, 0) + int(s["AffectedCusts"])
+        places = list(dict.fromkeys(str(s.get("City") or "").strip().title() for s in slices if str(s.get("City") or "").strip()))
+        items.append({
+            "lat": round(float(event["Latitude"]), 4),
+            "lon": round(float(event["Longitude"]), 4),
+            "customers": sum(int(s["AffectedCusts"]) for s in slices),
+            "county": region[str(slices[0]["County"]).strip().lower()],
+            "places": places[:3],
+            "cause": " ".join(str(event.get("Cause") or "").split()),
+            "crew": " ".join(str(event.get("CrewStatus") or "").split()),
+            "since": " ".join(str(event.get("OffTime") or "").split()),
+            "restore": " ".join(str(event.get("ETR") or "").split()),
+        })
+    items.sort(key=lambda item: -item["customers"])
+    return {
+        "fetched": now,
+        "utility": OUTAGE_UTILITY,
+        "customers": sum(counties.values()),
+        "counties": dict(sorted(counties.items(), key=lambda pair: -pair[1])),
+        "items": items[:OUTAGE_MAX],
+    }
+
+
 def build_snow_odds(raw: dict | None, previous: dict | None, now: int) -> dict | None:
     """This run's odds of a heavy snow, or the last run's carried forward: the fetch only asks
     every few hours. None once what we have is too old to show."""
@@ -697,5 +748,8 @@ def build(
         "incidents": build_incidents(extras.get("previous"), built_events, now),
         "snowOdds": build_snow_odds(extras.get("odds"), extras.get("previous"), now),
         "stormOutlook": build_storm_outlook(extras.get("wso"), extras.get("previous"), now),
+        "weekAhead": build_week_ahead(extras.get("week"), extras.get("previous"), now),
+        # None when the utility could not be read (the page then says nothing); an empty list is "none out".
+        "outages": build_outages(extras["outages"], now) if extras.get("outages") is not None else None,
         "forecasters": build_forecasters(extras.get("afd"), extras.get("previous"), now),
     }

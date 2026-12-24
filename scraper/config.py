@@ -392,6 +392,19 @@ STORM_OUTLOOK_LAYERS = {
     ("snow", 1): 1, ("snow", 2): 2, ("snow", 3): 3, ("snow", 4): 4,
     ("ice", 1): 7, ("ice", 2): 8, ("ice", 3): 9, ("ice", 4): 10,
 }
+# The Weather Prediction Center's probabilistic Winter Storm Severity Index: the chance, in each
+# 24 hours out to seven days, of winter-storm impacts at a given level, overall and by cause.
+# One layer per level or cause; each holds contours from 5 to 95 percent for windows that start
+# every six hours. The page keeps the windows that end at 12Z (6 a.m. Central), as the storm
+# outlook's days do, and chances of 10 percent or more. Verified keyless Dec 23, 2026 (Wausau:
+# a 50 percent chance of minor impacts in the day ending Dec 25). Read on the snow odds' clock.
+WEEK_AHEAD_LAYERS = {"minor": 1, "moderate": 2, "major": 3, "ice": 21, "blowing": 26}
+WEEK_AHEAD_LEAST = 10
+# Wisconsin Public Service's outage map reads this (no key, undocumented): every outage with its
+# point, cause, crew status, restoration estimate and customers out by city and county. WPS
+# calls the figures estimates. Other utilities serve parts of the ten counties and are not in it.
+OUTAGE_UTILITY = "Wisconsin Public Service"
+OUTAGE_MAX = 60
 SNOW_ODDS_REFRESH_SECONDS = 3 * 3600
 SNOW_ODDS_KEEP_SECONDS = 12 * 3600
 # The words the service uses for its three bands (10 to 39, 40 to 69, 70 percent and up).

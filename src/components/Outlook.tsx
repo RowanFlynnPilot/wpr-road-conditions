@@ -7,7 +7,7 @@ import { track } from "../analytics";
 import { WX_LABEL, dayKey, hourLabel, snowAmount, weekday, when, whenPast } from "../conditions";
 import { alertSpans, countyAt, type AlertSpan } from "../county";
 import { useSeen } from "../motion";
-import type { Alert, Hour, OddsDay, SnowReport } from "../types";
+import type { Alert, Hour, OddsDay, SnowReport, WeekDay } from "../types";
 import { SnowflakeIcon, WxIcon } from "./icons";
 
 const CELL = 23; // 36 hours plus the row names fit the page without scrolling on a desktop
@@ -91,6 +91,8 @@ interface Props {
   /** Odds of a heavy snow, by town. */
   odds?: Record<string, OddsDay[]>;
   storms?: Conditions["stormOutlook"];
+  /** Seven-day storm-impact odds. */
+  week?: Conditions["weekAhead"];
   forecasters?: Conditions["forecasters"];
   impact: { day: number; level: string }[];
   /** Weather Service alerts in coverage; the chart marks the hours one covers the town. */
@@ -141,13 +143,77 @@ const STORM_PIPS: Record<number, number> = { 10: 1, 30: 2, 50: 3, 80: 4 };
  * Warning levels; the page's only look past tomorrow, and experimental) and the odds of at
  * least 4, 8 and 12 inches. With neither in sight, one quiet line.
  */
-function StormOdds({ days = [], outlook, town, now }: { days?: OddsDay[]; outlook?: Conditions["stormOutlook"]; town: string; now: number }) {
+/** The days the seven-day index covers from now on, each with the town's chances (or none). */
+function weekDays(week: NonNullable<Conditions["weekAhead"]>, town: string, now: number): WeekDay[] {
+  if (!week.through) return [];
+  const mine = new Map((week.towns[town] ?? []).map((day) => [day.end, day]));
+  const days: WeekDay[] = [];
+  // Days end at 12Z; walk back from the last one covered to the one now in progress.
+  for (let end = week.through; end * 1000 > now && days.length < 7; end -= 86400) days.unshift(mine.get(end) ?? { start: end - 86400, end });
+  return days;
+}
+
+/**
+ * The week ahead as seven columns: the chance each day of winter-storm impacts of any size
+ * (the bar), with the chance of worse, and of ice or blowing snow, written under it.
+ * The words "minor", "moderate" and "major" are the Weather Service's scale, never ours.
+ */
+function WeekAhead({ days, now }: { days: WeekDay[]; now: number }) {
+  return (
+    <>
+      <h4>The week ahead: chance of winter-storm impacts</h4>
+      <ol className="week">
+        {days.map((day) => {
+          const extra = [
+            day.moderate ? `${day.moderate}% moderate` : "",
+            day.major ? `${day.major}% major` : "",
+            day.blowing ? `${day.blowing}% blowing snow` : "",
+            day.ice ? `${day.ice}% ice` : "",
+          ].filter(Boolean);
+          const name = day.start * 1000 <= now ? "Today" : weekday(day.start).slice(0, 3);
+          return (
+            <li key={day.end} className={day.minor ? "week__day" : "week__day week__day--quiet"}>
+              <span className="week__name">{name}</span>
+              <span className="week__bar" aria-hidden="true">
+                <i style={{ height: `${day.minor ?? 0}%` }} />
+                {day.moderate && <i className="week__worse" style={{ height: `${day.moderate}%` }} />}
+              </span>
+              <b className="mono">{day.minor ? `${day.minor}%` : "<10%"}</b>
+              <span className="sr-only">
+                {day.minor ? " chance of at least minor impacts" : " chance of any impacts"}
+                {extra.length > 0 && ": "}
+              </span>
+              {extra.map((line) => (
+                <small key={line}>{line}</small>
+              ))}
+            </li>
+          );
+        })}
+      </ol>
+      <p className="week__note">
+        Each day runs 6 a.m. to 6 a.m. The figure is the chance of at least minor impacts on the Weather Service's storm severity scale: minor
+        means winter driving conditions; moderate, hazardous driving; major, dangerous or impossible driving.
+      </p>
+    </>
+  );
+}
+
+function StormOdds({ days = [], outlook, week, town, now }: { days?: OddsDay[]; outlook?: Conditions["stormOutlook"]; week?: Conditions["weekAhead"]; town: string; now: number }) {
+  const ahead = week ? weekDays(week, town, now) : [];
+  const stirring = ahead.some((day) => day.minor || day.ice || day.blowing);
   const heavy = days.filter((day) => day.end * 1000 > now && Object.keys(day.odds).length > 0);
   // `through` is the end of the last day with a contour near the region; with none at all it is unknown.
   const live = outlook && !(outlook.through && outlook.through * 1000 <= now) ? outlook : null;
   const warned = live ? (live.towns[town] ?? []).filter((day) => day.end * 1000 > now && (day.snow || day.ice)) : [];
   const through = live?.through ? `through ${when(live.through, now)}` : "in the four-day outlook";
-  if (heavy.length === 0 && warned.length === 0) {
+  if (heavy.length === 0 && warned.length === 0 && !stirring) {
+    if (ahead.length >= 5)
+      return (
+        <p className="storms storms--quiet">
+          <strong>No winter storm in sight for {town}</strong> through {when(ahead.at(-1)!.end, now)}: under a 10% chance of even minor
+          impacts on any day. <span>Weather Prediction Center storm severity index</span>
+        </p>
+      );
     if (!live) return null;
     return (
       <p className="storms storms--quiet">
@@ -218,7 +284,10 @@ function StormOdds({ days = [], outlook, town, now }: { days?: OddsDay[]; outloo
           </ul>
         </>
       )}
-      <p>Each line is the chance within the period shown · Weather Prediction Center{live ? "; its warning-level outlook is experimental" : ""}</p>
+      {(warned.length > 0 || heavy.length > 0 || live) && (
+        <p>Each line is the chance within the period shown · Weather Prediction Center{live ? "; its warning-level outlook is experimental" : ""}</p>
+      )}
+      {ahead.length >= 3 && <WeekAhead days={ahead} now={now} />}
     </div>
   );
 }
@@ -582,7 +651,7 @@ function Chart({ hours, town, spans, now }: { hours: Hour[]; town: string; spans
   );
 }
 
-export function Outlook({ towns, start = HOME, onRoute, places, reports = [], odds = {}, storms, forecasters, impact, alerts = [], now }: Props) {
+export function Outlook({ towns, start = HOME, onRoute, places, reports = [], odds = {}, storms, week, forecasters, impact, alerts = [], now }: Props) {
   const names = Object.keys(towns);
   const [picked, setPicked] = useState(start);
   const town = towns[picked] ? picked : towns[HOME] ? HOME : names[0]!;
@@ -634,7 +703,7 @@ export function Outlook({ towns, start = HOME, onRoute, places, reports = [], od
         now={now}
       />
       {forecasters && <KeyMessages said={forecasters} town={town} now={now} />}
-      <StormOdds days={odds[town]} outlook={storms} town={town} now={now} />
+      <StormOdds days={odds[town]} outlook={storms} week={week} town={town} now={now} />
       {names.length > 1 && (
         <SnowGrid
           towns={towns}

@@ -81,13 +81,14 @@ export const DEPTH_KEY = [
   { label: "Over 20″", color: "#3c3fc2" },
 ];
 
-export type Layer = "radar" | "impact" | "depth" | "reports" | "cameras" | "temps" | "roadwork";
+export type Layer = "radar" | "impact" | "depth" | "reports" | "outages" | "cameras" | "temps" | "roadwork";
 
 export const LAYERS: { id: Layer; label: string }[] = [
   { id: "radar", label: "Radar" },
   { id: "impact", label: "Storm impact" },
   { id: "depth", label: "Snow on the ground" },
   { id: "reports", label: "Snow reports" },
+  { id: "outages", label: "Power outages" },
   { id: "cameras", label: "Cameras" },
   { id: "temps", label: "Temperatures" },
   { id: "roadwork", label: "Roadwork" },
