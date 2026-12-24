@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, type PointerEvent } from "react";
 import { track } from "../analytics";
 import { hourLabel, when } from "../conditions";
 import { ICE_COLOR, SNOW_STEPS, TRACE, snowStep } from "../snow";
@@ -11,6 +11,9 @@ interface Props {
   /** The forecast hour the map's town plates are showing, or null for their usual totals. */
   at: number | null;
   onAt: (t: number | null) => void;
+  /** Whether the hours are advancing. The map holds this: on phones its own button plays too. */
+  playing: boolean;
+  onPlaying: (playing: boolean) => void;
   now: number;
 }
 
@@ -30,8 +33,7 @@ export function snowHours(towns: Record<string, Hour[]>, nowMs: number): number[
  * counts up the snow forecast to have fallen by that hour, darker the harder it is falling.
  * Weather only: the roads on the map stay as 511 last reported them.
  */
-export function SnowPlay({ towns, at, onAt, now }: Props) {
-  const [playing, setPlaying] = useState(false);
+export function SnowPlay({ towns, at, onAt, playing, onPlaying: setPlaying, now }: Props) {
   const hours = useMemo(() => snowHours(towns, now), [towns, Math.floor(now / 3_600_000)]); // eslint-disable-line react-hooks/exhaustive-deps
   // For each hour: how many towns have snow falling, and how hard at the hardest-hit town.
   const bars = useMemo(
@@ -52,6 +54,8 @@ export function SnowPlay({ towns, at, onAt, now }: Props) {
 
   useEffect(() => {
     if (!playing) return;
+    // Started from the map's own button, with nothing showing yet: begin at the first hour.
+    if (index < 0) return onAt(hours[0]!);
     const timer = setTimeout(() => {
       if (index >= hours.length - 1) {
         setPlaying(false);

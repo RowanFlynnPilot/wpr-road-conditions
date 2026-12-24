@@ -585,3 +585,13 @@ Condition colors follow 511 Wisconsin's legend. Condition is always shown as tex
 - New analytics events: `snow_play`, `snow_scrub`.
 - Storm and off-season rehearsals were run again after these changes: both passed.
 - The first script grew from about 94 kB to 99 kB compressed.
+- Later the same day: the map holds the snow player's play state (`snowPlaying`), so on phones
+  a "Play the snow forecast" button sits on the map itself and the teal banner carries Pause
+  and Totals. `src/fresh.ts` (`whatChanged`, `changedAreas`, tested) names the most serious
+  change in the banner ("I-39 in Marathon County: now partially covered · 1 more change"),
+  marks trip cards from another starting town, and gives the map the changed stretches, which
+  it outlines (`roads-flash`: a dark line either side, beating a few times, held for the two
+  minutes). Card pictures draw the town-to-town line only when no stretch is reported. The
+  banner map cuts a route's stretches off where they run on past its last town (within 20
+  miles of it, measured along the way in from the town before): the nub past Madison. The
+  outlying counties are drawn a little stronger on the small card and the newsletter picture.

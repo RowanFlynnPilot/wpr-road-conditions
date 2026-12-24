@@ -70,7 +70,7 @@ interface Props {
   selected: string;
   onSelect: (id: string) => void;
   /** What the newest report changed, while that is news. */
-  fresh: { stretches: number; areas: string[] } | null;
+  fresh: { stretches: number; lead: string | null } | null;
 }
 
 const TALLY_WORD: Record<string, string> = {
@@ -146,7 +146,8 @@ export function Hero({ data, base, origin, now, stale, selected, onSelect, fresh
           Updated <span className="mono">{ago(data.generatedAt, now)}</span>
           {fresh ? (
             <span className="hero__fresh" role="status">
-              New report just in{fresh.stretches > 0 ? ` · ${fresh.stretches} ${fresh.stretches === 1 ? "stretch" : "stretches"} changed` : " · no change on the roads"}
+              New report just in · {fresh.lead ?? "no change on the roads"}
+              {fresh.stretches > 1 && ` · ${fresh.stretches - 1} more ${fresh.stretches === 2 ? "change" : "changes"}`}
             </span>
           ) : (
             <span className="hero__src"> · 511 Wisconsin and the National Weather Service</span>

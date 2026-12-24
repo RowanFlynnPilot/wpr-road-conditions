@@ -2,7 +2,7 @@ import { useId, useMemo, useState, type KeyboardEvent } from "react";
 import { COUNTIES } from "../assets/counties";
 import { FAR_COUNTIES } from "../assets/farCounties";
 import { CONDITION_COLOR, CONDITION_ORDER } from "../conditions";
-import type { Area, Segment } from "../types";
+import type { Area, LatLon, Segment } from "../types";
 import { shapeFor } from "../types";
 
 // A small real map: everything is placed by latitude and longitude, so the highways keep
@@ -17,6 +17,8 @@ const WIDTH = Math.round((EAST - WEST) * SQUEEZE * SCALE);
 const HEIGHT = Math.round((NORTH - SOUTH) * SCALE);
 const MILE = SCALE / 69.05;
 const SNAP_MILES = 8;
+// How near a route's last town a stretch must be to be cut off where it runs on past the town.
+const TRIM_WITHIN = 20;
 
 const x = (lon: number) => ((lon - WEST) * SQUEEZE * SCALE).toFixed(1);
 const y = (lat: number) => ((NORTH - lat) * SCALE).toFixed(1);
@@ -92,15 +94,45 @@ export function Hub({ areas, segments, origin, selected = "", onSelect, plain = 
           }
         }
         const stops = on ? [...area.strip!.stops.slice(0, -1), { ...last, lat: on[0]!, lon: on[1]! }] : area.strip!.stops;
+        // 511's stretches run on past a route's last town (the interstate past Madison): the
+        // route stops at its dot. "Past" is measured along the way in from the town before.
+        const end = stops.at(-1)!;
+        const prev = stops.at(-2)!;
+        const [ux, uy] = [(end.lon - prev.lon) * 69.05 * SQUEEZE, (end.lat - prev.lat) * 69.05];
+        const beyond = (point: readonly number[]) => {
+          const [dx, dy] = [(point[1]! - end.lon) * 69.05 * SQUEEZE, (point[0]! - end.lat) * 69.05];
+          return Math.hypot(dx, dy) < TRIM_WITHIN ? (dx * ux + dy * uy) / (Math.hypot(ux, uy) || 1) : -1;
+        };
+        const trim = (line: LatLon[]): LatLon[][] => {
+          const runs: LatLon[][] = [];
+          let run: LatLon[] = [];
+          line.forEach((point, i) => {
+            const d = beyond(point);
+            const before = i > 0 ? line[i - 1]! : null;
+            const was = before ? beyond(before) : d;
+            // Where the line crosses the town's own mark, cut it exactly there.
+            if (before && was > 0 !== d > 0) {
+              const t = was / (was - d);
+              run.push([before[0] + (point[0] - before[0]) * t, before[1] + (point[1] - before[1]) * t]);
+            }
+            if (d > 0) {
+              if (run.length > 1) runs.push(run);
+              run = [];
+            } else run.push(point);
+          });
+          if (run.length > 1) runs.push(run);
+          return runs;
+        };
+        const kept = mine.map((segment) => ({ ...segment, lines: segment.lines.flatMap(trim) })).filter((segment) => segment.lines.length > 0);
         // Out of season there are no stretches to draw: the route is a plain line between its towns.
         const axis = path(stops.map((stop) => [stop.lat, stop.lon]));
         return {
           area,
           end: stops.at(-1)!,
-          lines: mine.map((segment) => ({ id: segment.id, color: CONDITION_COLOR[segment.condition], d: segment.lines.map(path).join("") })),
+          lines: kept.map((segment) => ({ id: segment.id, color: CONDITION_COLOR[segment.condition], d: segment.lines.map(path).join("") })),
           axis,
-          shape: mine.length ? mine.map((segment) => segment.lines.map(path).join("")).join("") : axis,
-          bare: mine.length === 0,
+          shape: kept.length ? kept.map((segment) => segment.lines.map(path).join("")).join("") : axis,
+          bare: kept.length === 0,
         };
       });
   }, [areas, segments]);
@@ -130,7 +162,7 @@ export function Hub({ areas, segments, origin, selected = "", onSelect, plain = 
       </clipPath>
       <g clipPath={`url(#${clip}f)`}>
         {FAR_PATHS.map((county) => (
-          <path key={county.name} className="hub__county hub__county--far" d={county.d} />
+          <path key={county.name} className={plain ? "hub__county hub__county--far hub__county--plain" : "hub__county hub__county--far"} d={county.d} />
         ))}
       </g>
       {COUNTY_PATHS.map((county) => (

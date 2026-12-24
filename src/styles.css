@@ -433,6 +433,12 @@ button {
   stroke: rgb(255 255 255 / 0.11);
 }
 
+/* The small card and the newsletter picture are seen smaller: a little more line. */
+.hub__county--far.hub__county--plain {
+  fill: rgb(255 255 255 / 0.025);
+  stroke: rgb(255 255 255 / 0.2);
+}
+
 .hub__county--home {
   fill: rgb(255 255 255 / 0.09);
   stroke: rgb(255 255 255 / 0.34);
@@ -698,6 +704,53 @@ button {
 .map-trip--snow button {
   color: var(--teal-dark);
   white-space: nowrap;
+}
+
+.map-trip--snow i {
+  font-style: normal;
+}
+
+.map-trip--snow .map-trip__play {
+  min-width: 52px;
+}
+
+/* Phones only: at desktop width the player's own button is in view beside the map. */
+.map-snowplay {
+  display: none;
+}
+
+@media (max-width: 699px) {
+  .map-snowplay {
+    position: absolute;
+    z-index: 1;
+    left: 10px;
+    bottom: 52px;
+    display: block;
+    padding: 6px 13px;
+    background: var(--teal-dark);
+    border: 0;
+    border-radius: 999px;
+    color: #fff;
+    font: 700 0.76rem var(--sans);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+    cursor: pointer;
+  }
+
+  .map-snowplay::before {
+    content: "\25B8\00A0";
+  }
+
+  .map-trip--snow {
+    max-width: calc(100% - 20px);
+  }
+
+  .map-trip--snow i {
+    display: none;
+  }
+
+  .map-trip--snow button {
+    text-transform: capitalize;
+  }
 }
 
 .map-town--play b {
@@ -1242,8 +1295,7 @@ button {
 
 .thumb__axis {
   stroke: #b9b3a3;
-  stroke-width: 1;
-  stroke-dasharray: 1 3;
+  stroke-width: 1.5;
 }
 
 .thumb__bed {
@@ -1514,7 +1566,7 @@ button {
 
 .hero__fresh {
   padding: 1px 9px;
-  border-radius: 999px;
+  border-radius: 10px;
   background: rgb(165 220 209 / 0.16);
   color: #a5dcd1;
   font-weight: 600;

@@ -65,6 +65,18 @@ export function addLayers(gl: GLMap, labels: string | undefined) {
       labels,
     );
   }
+  // Stretches a just-arrived report changed: a dark outline either side, the road's color left showing.
+  gl.addSource("flash", { type: "geojson", data: EMPTY });
+  gl.addLayer(
+    {
+      id: "roads-flash",
+      type: "line",
+      source: "flash",
+      layout: round,
+      paint: { "line-color": "#16302c", "line-width": 2.5, "line-gap-width": 7, "line-opacity": 0.9, "line-opacity-transition": { duration: 600 } },
+    },
+    labels,
+  );
   // The colors a replay frame has just left, fading out over the new ones.
   gl.addSource("fade", { type: "geojson", data: EMPTY });
   gl.addLayer(

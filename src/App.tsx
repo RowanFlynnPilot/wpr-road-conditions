@@ -16,6 +16,7 @@ import { HOME_TOWN, originTowns, withOrigin, withoutLinks } from "./origin";
 import { townSlug } from "./trip";
 import { initAnalytics, track } from "./analytics";
 import type { Conditions } from "./types";
+import { changedAreas, whatChanged, type Fresh } from "./fresh";
 
 // The map library is a third of the page's code; the headline and cards do not wait for it.
 import { useNear } from "./motion";
@@ -46,22 +47,7 @@ const REFRESH_MS = 5 * 60 * 1000;
 const FRESH_MS = 2 * 60 * 1000;
 const NONE: string[] = [];
 
-/** What a report changed from the one before it. */
-export interface Fresh {
-  /** Stretches whose condition is different. */
-  stretches: number;
-  /** Areas (the county, the routes) whose worst condition is different. */
-  areas: string[];
-}
-
-function whatChanged(was: Conditions, next: Conditions): Fresh {
-  const before = new Map(was.segments.map((segment) => [segment.id, segment.condition]));
-  const worst = new Map(was.areas.map((area) => [area.id, area.worst]));
-  return {
-    stretches: next.segments.filter((segment) => before.has(segment.id) && before.get(segment.id) !== segment.condition).length,
-    areas: next.areas.filter((area) => worst.has(area.id) && worst.get(area.id) !== area.worst).map((area) => area.id),
-  };
-}
+const NO_IDS: number[] = [];
 const VIEW = new URLSearchParams(window.location.search);
 const STALE_SECONDS = 30 * 60;
 
@@ -384,7 +370,7 @@ export function App() {
         towns={originTowns(raw)}
         onOrigin={changeOrigin}
         tripOnMap={tripView !== null}
-        changed={fresh?.areas ?? NONE}
+        changed={fresh ? changedAreas(fresh, data) : NONE}
         selected={areaId}
         onSelect={select}
         onHover={setHoverId}
@@ -405,6 +391,7 @@ export function App() {
             areaId={areaId}
             hoverId={hoverId}
             now={now}
+            flash={fresh?.ids ?? NO_IDS}
             onCamera={openCamera}
             onSelect={(id) => select(id, "map")}
             trip={tripView}

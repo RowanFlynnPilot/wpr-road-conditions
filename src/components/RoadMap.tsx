@@ -21,7 +21,7 @@ import {
 import { conditionOf, frames, nearest } from "../replay";
 import { shapeFor, type Camera, type Conditions, type LatLon, type Segment } from "../types";
 import { Replay } from "./Replay";
-import { SnowPlay } from "./SnowPlay";
+import { SnowPlay, snowHours } from "./SnowPlay";
 import { SNOW_STEPS, TRACE, snowStep } from "../snow";
 
 /**
@@ -70,6 +70,8 @@ interface Props {
   /** A route card under the pointer: drawn bolder, without moving the map. */
   hoverId: string | null;
   now: number;
+  /** Stretches a report that has just arrived changed: outlined on the map for a while. */
+  flash: number[];
   onCamera: (id: number) => void;
   onSelect: (areaId: string) => void;
   /** A planned trip: its stretches are lit in place of the selected area's. */
@@ -86,7 +88,7 @@ interface Bubble {
 
 const lngLat = (points: LatLon[]) => points.map(([lat, lon]) => [lon, lat]);
 
-export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, onClearTrip }: Props) {
+export function RoadMap({ data, areaId, hoverId, now, flash, onCamera, onSelect, trip, onClearTrip }: Props) {
   const cell = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -171,8 +173,32 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
   );
   const [replayAt, setReplayAt] = useState<number | null>(null);
   const replay = past && replayAt !== null ? nearest(past, replayAt) : null;
+  // A report that has just arrived: its changed stretches get an outline that beats a few times, then holds.
+  useEffect(() => {
+    if (!map || !map.getLayer("roads-flash")) return;
+    const marked = data.segments.filter((segment) => flash.includes(segment.id));
+    (map.getSource("flash") as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: marked.map((segment) => ({ type: "Feature", geometry: { type: "MultiLineString", coordinates: segment.lines.map(lngLat) }, properties: {} })),
+    });
+    if (marked.length === 0) return;
+    map.setPaintProperty("roads-flash", "line-opacity", 0.9);
+    if (REDUCED) return;
+    let beats = 0;
+    const timer = setInterval(() => {
+      beats += 1;
+      if (!map.getLayer("roads-flash")) return clearInterval(timer);
+      map.setPaintProperty("roads-flash", "line-opacity", beats % 2 ? 0.15 : 0.9);
+      if (beats >= 8) clearInterval(timer);
+    }, 650);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, flash]);
+
   // The forecast hour the town plates are counting snow up to (null: their usual 24-hour totals).
   const [snowAt, setSnowAt] = useState<number | null>(null);
+  const [snowPlaying, setSnowPlaying] = useState(false);
+  const snowOffered = useMemo(() => Boolean(data.outlooks) && snowHours(data.outlooks!, now).length >= 6, [data.outlooks, Math.floor(now / 3_600_000)]); // eslint-disable-line react-hooks/exhaustive-deps
   // Only the lit geometry: a refresh that changes nothing must not move the map.
   const areaPoints = useMemo(
     () => data.segments.filter((s) => (tripIds ? tripIds.has(s.id) : s.areas.includes(areaId))).flatMap((s) => (tripIds ? s.lines : shapeFor(s, areaId)).flat()),
@@ -929,11 +955,35 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
         )}
         {snowAt !== null && !replay && (
           <p className="map-trip map-trip--past map-trip--snow">
-            <span>Snow forecast by {when(snowAt, now)}</span>
-            <button type="button" onClick={() => setSnowAt(null)}>
-              Back to totals
+            <span>
+              Snow <i>forecast </i>by {when(snowAt, now)}
+            </span>
+            <button type="button" className="map-trip__play" aria-pressed={snowPlaying} onClick={() => setSnowPlaying(!snowPlaying)}>
+              {snowPlaying ? "Pause" : "Play"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSnowPlaying(false);
+                setSnowAt(null);
+              }}
+            >
+              <i>Back to </i>totals
             </button>
           </p>
+        )}
+        {/* Phones: the snow player sits under the map, out of sight of the plates it changes. */}
+        {snowOffered && !full && snowAt === null && !replay && map && (
+          <button
+            type="button"
+            className="map-snowplay"
+            onClick={() => {
+              track("snow_play", { from: "map" });
+              setSnowPlaying(true);
+            }}
+          >
+            Play the snow forecast
+          </button>
         )}
         {moved && map && (
           <button
@@ -1085,6 +1135,7 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
           label={trip ? trip.label : (data.areas.find((a) => a.id === areaId)?.label ?? "")}
           at={replay ? replay.t : null}
           onAt={(t) => {
+            setSnowPlaying(false);
             setSnowAt(null);
             setReplayAt(t);
           }}
@@ -1100,6 +1151,8 @@ export function RoadMap({ data, areaId, hoverId, now, onCamera, onSelect, trip, 
             setReplayAt(null);
             setSnowAt(t);
           }}
+          playing={snowPlaying}
+          onPlaying={setSnowPlaying}
           now={now}
         />
       )}

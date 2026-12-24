@@ -39,8 +39,8 @@ export function RouteThumb({ area, segments }: { area: Area; segments: Segment[]
 
   return (
     <svg className="thumb" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
-      {/* Town to town, faintly: it carries the eye across a stretch 511 does not report. */}
-      {stops.length > 1 && <path className="thumb__axis" d={path(stops.map((stop) => [stop.lat, stop.lon]))} />}
+      {/* With no stretches reported (out of season) the drive is a plain line between its towns. */}
+      {stops.length > 1 && mine.length === 0 && <path className="thumb__axis" d={path(stops.map((stop) => [stop.lat, stop.lon]))} />}
       <path className="thumb__bed" d={shape} />
       {mine.map((segment) => (
         <path key={segment.id} className="thumb__road" d={segment.lines.map(path).join("")} stroke={CONDITION_COLOR[segment.condition]} />
